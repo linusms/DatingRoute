@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import Header from '@/components/Header';
 import SearchPanel from '@/components/SearchPanel';
 import AIRecommendPanel from '@/components/AIRecommendPanel';
@@ -10,21 +10,31 @@ import ReviewPanel, { type ReviewMode } from '@/components/ReviewPanel';
 import DashboardScreen from '@/components/DashboardScreen';
 import AuthScreen from '@/components/AuthScreen';
 import MembersPanel from '@/components/course/MembersPanel';
-import type { Place, TransitMode } from '@/lib/types';
-import { apiFetch } from '@/lib/api';
-import { stripHtml } from '@/lib/utils';
+import { TRANSIT_MODES, type LngLatPath, type Place, type TransitMode } from '@/lib/types';
 import { useCourseSession } from '@/hooks/useCourseSession';
 import { useResizable } from '@/hooks/useResizable';
 import { useDirections } from '@/hooks/useDirections';
-import { createInviteLink, useConnections } from '@/hooks/useConnections';
+import { useConnections } from '@/hooks/useConnections';
+
+const TRANSIT_MODE_KEY = 'datingroute:transitMode';
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<'search' | 'ai' | 'route'>('search');
 
-  const { directions, routePath, fetchDirections, clearDirections } = useDirections();
+  const { directions, routeLines, loading: routeLoading, notice: routeNotice, fetchDirections, clearDirections } = useDirections();
 
   const [isRouteCreated, setIsRouteCreated] = useState(false);
-  const [transitMode, setTransitMode] = useState<TransitMode>('driving');
+  // Transit by default; the last mode picked on this device is remembered. (The first render is
+  // the blank loading screen, so reading storage here can't cause a hydration mismatch.)
+  const [transitMode, setTransitMode] = useState<TransitMode>(() => {
+    if (typeof window === 'undefined') return 'transit';
+    try {
+      const saved = localStorage.getItem(TRANSIT_MODE_KEY) as TransitMode | null;
+      if (saved && TRANSIT_MODES.includes(saved)) return saved;
+    } catch { /* storage unavailable */ }
+    return 'transit';
+  });
+  const [mapFocus, setMapFocus] = useState<{ path: LngLatPath; key: number } | null>(null);
   const [activeDayTab, setActiveDayTab] = useState<'all' | number>('all');
 
   const [highlightPlace, setHighlightPlace] = useState<Place | null>(null);
@@ -92,43 +102,30 @@ export default function HomePage() {
   const draggedSize = isMobile ? hookSidebarSize.height : hookSidebarSize.width;
   const sidebarSize = draggedSize !== 50 ? draggedSize : null;
 
-  // Initialize Kakao SDK
-  useEffect(() => {
-    const init = () => {
-      if (!window.Kakao || window.Kakao.isInitialized()) return;
-      const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
-      if (key && key !== 'your_kakao_js_key') window.Kakao.init(key);
-    };
-    init();
-    const timer = setTimeout(init, 1500); // the SDK script loads after hydration
-    return () => clearTimeout(timer);
-  }, []);
-
   // ──── Directions ────
   const handleCreateRoute = useCallback(() => {
     if (coursePlaces.filter((p) => (p.day ?? 0) > 0).length < 2) {
       showToastMsg('경로를 만들려면 날짜에 담긴 장소가 2개 이상 필요합니다.');
       return;
     }
-    fetchDirections(coursePlaces);
+    fetchDirections(coursePlaces, transitMode);
     setIsRouteCreated(true);
-  }, [coursePlaces, fetchDirections, showToastMsg]);
+  }, [coursePlaces, fetchDirections, showToastMsg, transitMode]);
+
+  /** Switching mode re-routes right away when a route is already shown. */
+  const handleChangeTransitMode = useCallback((mode: TransitMode) => {
+    setTransitMode(mode);
+    try { localStorage.setItem(TRANSIT_MODE_KEY, mode); } catch { /* storage unavailable */ }
+    if (isRouteCreated) fetchDirections(coursePlaces, mode);
+  }, [isRouteCreated, fetchDirections, coursePlaces]);
+
+  const handleFocusLeg = useCallback((path: LngLatPath) => {
+    setMapFocus({ path, key: Date.now() });
+  }, []);
 
   const handleAddPlace = useCallback((place: Place & { day?: number }) => {
     addPlaces([place]);
   }, [addPlaces]);
-
-  // ──── Share ────
-  const getShareUrl = useCallback(async (): Promise<string | null> => {
-    if (!sessionId) return null;
-    try {
-      const data = await apiFetch<{ path: string }>(`/api/sessions/${sessionId}/share`, { method: 'POST' });
-      return `${window.location.origin}${data.path}`;
-    } catch (err) {
-      showToastMsg((err as Error).message || '공유 링크를 만들지 못했어요.');
-      return null;
-    }
-  }, [sessionId, showToastMsg]);
 
   const copyText = useCallback(async (text: string, message: string) => {
     try {
@@ -138,42 +135,6 @@ export default function HomePage() {
       window.prompt('아래 링크를 복사하세요', text);
     }
   }, [showToastMsg]);
-
-  const handleCopyShareLink = useCallback(async () => {
-    const url = await getShareUrl();
-    if (url) copyText(url, '읽기 전용 공유 링크를 복사했어요!');
-  }, [getShareUrl, copyText]);
-
-  const handleShareKakao = useCallback(async () => {
-    if (!window.Kakao || !window.Kakao.isInitialized()) {
-      showToastMsg('카카오톡 공유가 설정되지 않았습니다. API 키를 확인해주세요.');
-      return;
-    }
-    const url = await getShareUrl();
-    if (!url) return;
-    const dayPlaces = coursePlaces.filter((p) => (p.day ?? 0) > 0);
-    window.Kakao.Share.sendDefault({
-      objectType: 'feed',
-      content: {
-        title: courseName || 'DatingRoute 데이트 코스',
-        description: (dayPlaces.length > 0 ? dayPlaces : coursePlaces).map((p) => stripHtml(p.title)).join(' → ').slice(0, 200),
-        imageUrl: `${url}/opengraph-image`,
-        link: { mobileWebUrl: url, webUrl: url },
-      },
-      buttons: [{ title: '코스 보기', link: { mobileWebUrl: url, webUrl: url } }],
-    });
-  }, [coursePlaces, courseName, getShareUrl, showToastMsg]);
-
-  /** Host only: a one-time link that connects the invitee and opens this course for them */
-  const handleCopyCourseInvite = useCallback(async () => {
-    if (!sessionId) return;
-    try {
-      const link = await createInviteLink(sessionId);
-      copyText(link.url, '초대 링크를 복사했어요! 받은 사람은 닉네임만으로 바로 참여할 수 있어요. (7일, 1회)');
-    } catch (err) {
-      showToastMsg((err as Error).message || '초대 링크를 만들지 못했어요.');
-    }
-  }, [sessionId, copyText, showToastMsg]);
 
   // ──── Render: Session Invalidated ────
   if (sessionInvalidated) {
@@ -300,9 +261,12 @@ export default function HomePage() {
               <CourseBuilder
                 places={coursePlaces}
                 directions={directions}
+                routeLines={routeLines}
+                routeLoading={routeLoading}
+                routeNotice={routeNotice}
                 isRouteCreated={isRouteCreated}
                 transitMode={transitMode}
-                onChangeTransitMode={setTransitMode}
+                onChangeTransitMode={handleChangeTransitMode}
                 onCreateRoute={handleCreateRoute}
                 onApplyPlaces={session.applyPlaces}
                 onAddPlaces={addPlaces}
@@ -313,9 +277,7 @@ export default function HomePage() {
                 onUploadPhoto={session.uploadPhoto}
                 onShowReview={showReview}
                 onHighlightPlace={setHighlightPlace}
-                onShareKakao={handleShareKakao}
-                onCopyShareLink={handleCopyShareLink}
-                onCopyInviteLink={isOwner ? handleCopyCourseInvite : undefined}
+                onFocusLeg={handleFocusLeg}
                 members={members}
                 currentUserId={currentUser.id}
                 schedule={schedule}
@@ -344,9 +306,9 @@ export default function HomePage() {
         <NaverMap
           coursePlaces={coursePlaces}
           highlightPlace={highlightPlace}
-          routePath={isRouteCreated ? routePath : null}
-          transitMode={transitMode}
+          routeLines={isRouteCreated && directions?.mode === transitMode ? routeLines : null}
           activeDayTab={activeDayTab}
+          focus={mapFocus}
           showStoragePins={showStoragePins}
           searchRadiusCircle={activeTab === 'ai' ? aiRadiusCircle : null}
         />

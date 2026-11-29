@@ -31,29 +31,69 @@ export interface CoursePlace extends Place {
 /** PATCH로 바꿀 수 있는 장소 필드 */
 export type PlaceUpdatableFields = Partial<Pick<CoursePlace, 'memo' | 'isHold' | 'stayMinutes' | 'cost' | 'visitedAt' | 'rating' | 'review'>>;
 
-export interface DirectionLeg {
+export type TransitMode = 'transit' | 'walking' | 'driving';
+
+export const TRANSIT_MODES: TransitMode[] = ['transit', 'walking', 'driving'];
+export const TRANSIT_MODE_LABELS: Record<TransitMode, string> = { transit: '대중교통', walking: '도보', driving: '자동차' };
+export const TRANSIT_MODE_ICONS: Record<TransitMode, string> = { transit: '🚇', walking: '🚶', driving: '🚗' };
+
+/** [lng, lat] pairs (WGS84) */
+export type LngLatPath = Array<[number, number]>;
+
+/** One piece of a transit leg: a walk, or a ride on one bus/subway/train line. */
+export interface RouteSegment {
+  kind: 'walk' | 'bus' | 'subway' | 'train' | 'express' | 'air' | 'ferry';
+  duration: number; // ms
+  distance: number; // meters
+  path: LngLatPath;
+  /** Line name for rides, e.g. "2호선", "472" */
+  name?: string;
+  /** Line color from the provider ("#RRGGBB") */
+  color?: string;
+  /** Boarding and alighting stops */
+  from?: string;
+  to?: string;
+  stops?: number;
+}
+
+/** The route of one leg as returned by /api/route-leg (walking or transit) */
+export interface LegRoute {
+  distance: number; // meters
+  duration: number; // ms
+  path: LngLatPath;
+  segments?: RouteSegment[];
+  fare?: number;
+  transfers?: number;
+  walkDuration?: number;
+  /** Transit was asked for, but the places are close enough that walking was used */
+  walkInstead?: boolean;
+}
+
+export interface DirectionLeg extends Partial<Omit<LegRoute, 'distance' | 'duration'>> {
   index: number;
   distance: number; // meters
   duration: number; // milliseconds
   name: string;
   fromId?: string;
   toId?: string;
+  /** No route from the provider: distance/time are straight-line estimates */
+  estimated?: boolean;
 }
 
 export interface DirectionResult {
+  mode: TransitMode;
   totalDistance: number;
   totalDuration: number;
   legs: DirectionLeg[];
-  fullPath: Array<[number, number]>;
 }
 
-export type TransitMode = 'driving' | 'walking';
-
-declare global {
-  interface Window {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    Kakao: any;
-  }
+/** A line drawn for a computed route (map and exported image) */
+export interface RouteLine {
+  day: number;
+  path: LngLatPath;
+  /** drive/walk use the day color; ride uses the transit line's color; estimate is a dashed straight line */
+  kind: 'drive' | 'walk' | 'ride' | 'estimate';
+  color?: string;
 }
 
 export interface Course {

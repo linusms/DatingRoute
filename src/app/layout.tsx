@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './features.css';
-import Script from 'next/script';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://datingroute.vercel.app'),
@@ -29,21 +28,16 @@ export default function RootLayout({
   return (
     <html lang="ko">
       <head>
-        {/* Preconnect & DNS-prefetch for external map, font, and SDK CDNs to eliminate initial render blocking */}
+        {/* Preconnect & DNS-prefetch for the map and font CDNs to eliminate initial render blocking */}
         <link rel="preconnect" href="https://oapi.map.naver.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://oapi.map.naver.com" />
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
         <link rel="preconnect" href="https://fonts.googleapis.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://t1.kakaocdn.net" crossOrigin="anonymous" />
       </head>
       <body>
         {children}
-        <Script
-          src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js"
-          strategy="afterInteractive"
-        />
       </body>
     </html>
   );

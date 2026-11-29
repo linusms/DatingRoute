@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getSharedCourse } from '@/lib/db';
 import { computeDayTimeline, dateOfDay, formatClock, WEEKDAYS_KO } from '@/lib/timeline';
-import { kakaoRouteUrl, naverSearchUrl } from '@/lib/links';
+import { naverSearchUrl } from '@/lib/links';
+import NaverRouteLink from '@/components/NaverRouteLink';
 import { FACILITY_ICONS, type CoursePlace } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
 
@@ -97,8 +98,8 @@ export default async function SharedCoursePage({ params }: PageProps) {
                       {next && (
                         <div className="share-page-leg">
                           <span>↓ {t?.travelNext ? `약 ${t.travelNext}분` : '이동'}</span>
-                          <a href={kakaoRouteUrl(place, next, 'traffic')} target="_blank" rel="noreferrer">대중교통 길찾기</a>
-                          <a href={kakaoRouteUrl(place, next, 'car')} target="_blank" rel="noreferrer">자동차</a>
+                          <NaverRouteLink from={place} to={next} mode="public">대중교통 길찾기</NaverRouteLink>
+                          <NaverRouteLink from={place} to={next} mode="car">자동차</NaverRouteLink>
                         </div>
                       )}
                     </li>

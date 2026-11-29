@@ -1,4 +1,4 @@
-import type { CoursePlace } from '@/lib/types';
+import type { CoursePlace, TransitMode } from '@/lib/types';
 
 /**
  * Format meters to a human-readable distance string.
@@ -62,9 +62,9 @@ export function stripHtml(html: string): string {
  * Naver local search API returns mapx/mapy values that are already
  * WGS84 coordinates but multiplied by 10,000,000.
  */
-export function katechToWgs84(mapx: any, mapy: any): { lng: number; lat: number } {
-  const x = typeof mapx === 'string' ? parseFloat(mapx) : mapx;
-  const y = typeof mapy === 'string' ? parseFloat(mapy) : mapy;
+export function katechToWgs84(mapx: unknown, mapy: unknown): { lng: number; lat: number } {
+  const x = typeof mapx === 'number' ? mapx : parseFloat(String(mapx));
+  const y = typeof mapy === 'number' ? mapy : parseFloat(String(mapy));
   if (!x || !y || isNaN(x) || isNaN(y)) {
     return { lng: 126.978, lat: 37.5665 };
   }
@@ -281,36 +281,31 @@ export function autoDistributePlaces(places: CoursePlace[], dayCount: number): C
   return [...resultPlaces, ...storage, ...ignoredStorage].map((p, i) => ({ ...p, order: i }));
 }
 
-export function calculateFallbackDirections(dPlaces: CoursePlace[], startGlobalLegIndex: number) {
-  let dayDist = 0;
-  const dPath: Array<[number, number]> = [];
-  const newLegs: any[] = [];
-  let legIndex = startGlobalLegIndex;
+/**
+ * Rough door-to-door travel time for a straight-line distance, used when no route is available
+ * (before "경로 생성", or when a routing provider fails for a leg).
+ */
+export function estimateTravelMs(straightMeters: number, mode: TransitMode): number {
+  if (mode === 'walking') return getWalkingTimeMs(straightMeters);
+  if (mode === 'driving') return ((straightMeters * 1.3) / 25000) * 3600000 + 5 * 60000;
+  // Transit: short hops are walked; otherwise ~20km/h plus ~12 min of walking to stops and waiting
+  if (straightMeters < 800) return getWalkingTimeMs(straightMeters);
+  return ((straightMeters * 1.35) / 20000) * 3600000 + 12 * 60000;
+}
 
-  const coords = dPlaces.map((p) => {
-    const { lng, lat } = katechToWgs84(p.mapx, p.mapy);
-    dPath.push([lng, lat]);
-    return { lng, lat };
-  });
+/** Straight-line distance in meters between two places (Naver mapx/mapy). */
+export function placeDistanceMeters(a: { mapx: number; mapy: number }, b: { mapx: number; mapy: number }): number {
+  const pa = katechToWgs84(a.mapx, a.mapy);
+  const pb = katechToWgs84(b.mapx, b.mapy);
+  return getStraightLineDistance(pa.lat, pa.lng, pb.lat, pb.lng);
+}
 
-  for (let i = 0; i < coords.length - 1; i++) {
-    const dist = getStraightLineDistance(coords[i].lat, coords[i].lng, coords[i + 1].lat, coords[i + 1].lng);
-    dayDist += dist;
-    newLegs.push({
-      index: legIndex++,
-      distance: dist,
-      duration: (dist / 40000) * 3600000,
-      name: '',
-      fromId: dPlaces[i].id,
-      toId: dPlaces[i + 1].id,
-    });
-  }
-
-  return {
-    dayDist,
-    dayDur: (dayDist / 40000) * 3600000,
-    dPath,
-    newLegs,
-    nextLegIndex: legIndex,
-  };
+/** "#D96C5C" → black or white, whichever reads better on that background. */
+export function readableTextOn(hex: string): '#FFFFFF' | '#1F2220' {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return '#FFFFFF';
+  const n = parseInt(m[1], 16);
+  const channel = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  const luminance = 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  return luminance > 0.45 ? '#1F2220' : '#FFFFFF';
 }

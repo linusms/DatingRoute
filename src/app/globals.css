@@ -43,6 +43,18 @@
   --color-warning: #E0A96D;
   --color-error: #D96C5C;
 
+  /* Day colors: map pins and route lines, and the exported image/Excel (Day 7 wraps to Day 1) */
+  --color-day-1: var(--color-accent-primary);
+  --color-day-2: var(--color-accent-secondary);
+  --color-day-3: #5B7FA6;
+  --color-day-4: #B9792E;
+  --color-day-5: #8A6AA8;
+  --color-day-6: #3F8F8A;
+
+  /* Exports (route image, Excel) read the tokens in this block when they're made (src/lib/theme.ts),
+     so they follow any change here. Excel can't load web fonts, so it gets an installed font. */
+  --export-sheet-font: 'Malgun Gothic';
+
   /* Typography */
   --font-primary: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: var(--font-primary);
@@ -888,8 +900,8 @@ body {
 .modal-overlay {
   position: fixed;
   inset: 0;
+  /* Opaque, so no backdrop blur: blur here made Chrome paint the map's controls over modals */
   background: var(--color-bg-primary);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1016,6 +1028,8 @@ body {
   flex: 1;
   position: relative;
   height: 100%;
+  /* Keeps the map's own high z-index controls inside the map, under modals and toasts */
+  isolation: isolate;
 }
 
 .map-inner {
@@ -2124,217 +2138,6 @@ body {
 .ai-event-actions {
   display: flex;
   gap: 6px;
-}
-
-/* ===== Route Share Section ===== */
-.route-share-section {
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  padding: 16px;
-}
-
-.route-share-label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  margin-bottom: 12px;
-}
-
-.route-share-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.route-share-btn {
-  flex: 1;
-  padding: 10px 8px;
-  border-radius: 10px;
-  border: none;
-  font-family: var(--font-primary);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.route-share-btn.kakao {
-  background: #FEE500;
-  color: #191919;
-}
-
-.route-share-btn.kakao:hover {
-  background: #f5dc00;
-  transform: translateY(-1px);
-}
-
-.route-share-btn.link {
-  background: var(--color-bg-secondary);
-  color: var(--color-text-primary);
-  border: 1px solid rgba(255,255,255,0.1);
-}
-
-.route-share-btn.link:hover {
-  background: rgba(255,255,255,0.1);
-  transform: translateY(-1px);
-}
-
-.route-share-btn.image {
-  background: var(--color-border);
-  color: var(--color-accent-primary);
-  border: 1px solid var(--color-border);
-}
-
-.route-share-btn.image:hover {
-  background: var(--color-border);
-  transform: translateY(-1px);
-}
-
-/* ===== Share Card ===== */
-.share-card-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.share-card {
-  background: #FFFFFF;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  padding: 24px;
-  overflow: hidden;
-  box-shadow: var(--shadow-md);
-}
-
-.share-card-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.share-card-logo {
-  font-size: 28px;
-}
-
-.share-card-brand {
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--color-accent-primary);
-}
-
-.share-card-name {
-  font-size: 13px;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-}
-
-.share-card-places {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.share-card-place {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
-}
-
-.share-card-place:last-child {
-  border-bottom: none;
-}
-
-.share-card-number {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--color-accent-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-weight: 700;
-  font-size: 12px;
-  flex-shrink: 0;
-}
-
-.share-card-place-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.share-card-place-name {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.share-card-place-addr {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 2px;
-}
-
-.share-card-leg {
-  font-size: 11px;
-  color: var(--color-accent-primary);
-  flex-shrink: 0;
-}
-
-.share-card-stats {
-  display: flex;
-  gap: 20px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-border);
-}
-
-.share-card-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.share-card-stat-label {
-  font-size: 11px;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-}
-
-.share-card-stat-value {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--color-accent-primary);
-}
-
-.share-card-footer {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-border);
-  text-align: center;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-}
-
-.share-download-btn {
-  width: 100%;
 }
 
 /* ===== Real-time AI Loading Progress ===== */
