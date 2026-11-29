@@ -70,6 +70,14 @@ export function isStructuralChange(ops: PlaceOps): boolean {
   return ops.added.length > 0 || ops.removedIds.length > 0 || ops.order !== null;
 }
 
+/**
+ * What a drawn route depends on: the day-assigned places, their days and visiting order.
+ * Edits to 보관함 (day 0) places, memos, reactions etc. leave it unchanged.
+ */
+export function routeKey(list: CoursePlace[]): string {
+  return list.filter((p) => (p.day ?? 0) > 0).map((p) => `${p.id}:${p.day}`).join('|');
+}
+
 /** Signature of membership + order + days; compares server lists without caring about memos etc. */
 export function structureKey(list: CoursePlace[]): string {
   return list.map((p) => `${p.id}:${p.day ?? 0}`).join('|');
