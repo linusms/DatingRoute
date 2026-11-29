@@ -6,8 +6,10 @@ import type {
   DateSchedule,
   DirectionLeg,
   DirectionResult,
+  LngLatPath,
   PlaceUpdatableFields,
   RoomMember,
+  RouteLine,
   TransitMode,
 } from '@/lib/types';
 import type { NewPlaceInput } from '@/hooks/useCourseSession';
@@ -18,18 +20,21 @@ import { useDragAndDrop } from '@/lib/useDragAndDrop';
 import DateSchedulePicker from './DateSchedulePicker';
 import CourseHeader from './course/CourseHeader';
 import CourseActions from './course/CourseActions';
-import CourseSummary from './course/CourseSummary';
+import CourseSummary, { type RouteTotals } from './course/CourseSummary';
 import DayTabs from './course/DayTabs';
 import DayOfBanner from './course/DayOfBanner';
 import LegConnector from './course/LegConnector';
 import PlaceCard from './course/PlaceCard';
-import ShareSection from './course/ShareSection';
+import ExportSection from './course/ExportSection';
 import SimilarPlacesModal from './course/SimilarPlacesModal';
 import StoragePicker from './course/StoragePicker';
 
 interface CourseBuilderProps {
   places: CoursePlace[];
   directions: DirectionResult | null;
+  routeLines: RouteLine[] | null;
+  routeLoading: boolean;
+  routeNotice: string | null;
   isRouteCreated: boolean;
   transitMode: TransitMode;
   onChangeTransitMode: (mode: TransitMode) => void;
@@ -43,9 +48,8 @@ interface CourseBuilderProps {
   onUploadPhoto: (id: string, file: Blob | null) => Promise<void>;
   onShowReview: (placeName: string, mode?: ReviewMode) => void;
   onHighlightPlace: (place: CoursePlace | null) => void;
-  onShareKakao: () => void;
-  onCopyShareLink: () => void;
-  onCopyInviteLink?: () => void;
+  /** Zoom the map to one leg's route */
+  onFocusLeg: (path: LngLatPath) => void;
   members: RoomMember[];
   currentUserId: string;
   schedule: DateSchedule | null;
@@ -99,11 +103,14 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const assignedDaysOf = (p: CoursePlace) =>
     Array.from(new Set(places.filter((o) => (o.day ?? 0) > 0 && sameTitle(o, p)).map((o) => o.day as number))).sort((a, b) => a - b);
 
+  // A route computed for another mode (e.g. while the new one loads) is not shown
+  const route = isRouteCreated && directions && directions.mode === transitMode ? directions : null;
+
   const legByFrom = useMemo(() => {
     const map = new Map<string, DirectionLeg>();
-    if (isRouteCreated && directions) for (const leg of directions.legs) if (leg.fromId) map.set(leg.fromId, leg);
+    if (route) for (const leg of route.legs) if (leg.fromId) map.set(leg.fromId, leg);
     return map;
-  }, [directions, isRouteCreated]);
+  }, [route]);
 
   const dayLists = useMemo(() => {
     const map = new Map<number, CoursePlace[]>();
@@ -116,10 +123,10 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   const timelines = useMemo(() => {
     const result = new Map<number, Map<string, TimelineEntry>>();
-    const legs = isRouteCreated && directions ? directions.legs : [];
+    const legs = route ? route.legs : [];
     dayLists.forEach((list, day) => result.set(day, computeDayTimeline(list, schedule, transitMode, legs)));
     return result;
-  }, [dayLists, schedule, transitMode, directions, isRouteCreated]);
+  }, [dayLists, schedule, transitMode, route]);
 
   const filteredSource = useMemo(() => {
     if (activeDayTab === 'all') {
@@ -148,6 +155,21 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     if (!first || !last) return null;
     return { start: first.arrival, end: last.departure, overEnd: last.overEnd, endTime: schedule?.endTime };
   }, [activeDayTab, dayLists, timelines, schedule?.endTime]);
+
+  /** Route totals for the active tab (전체 = every day) */
+  const routeTotals = useMemo((): RouteTotals | null => {
+    if (!route || activeDayTab === 0) return null;
+    const scopeIds = new Set(places.filter((p) => (activeDayTab === 'all' ? (p.day ?? 0) > 0 : p.day === activeDayTab)).map((p) => p.id));
+    const legs = route.legs.filter((l) => l.fromId && scopeIds.has(l.fromId));
+    return {
+      duration: legs.reduce((sum, l) => sum + l.duration, 0),
+      distance: legs.reduce((sum, l) => sum + l.distance, 0),
+      fare: legs.reduce((sum, l) => sum + (l.fare ?? 0), 0),
+      transfers: legs.reduce((sum, l) => sum + (l.transfers ?? 0), 0),
+      legCount: legs.length,
+      estimatedCount: legs.filter((l) => l.estimated).length,
+    };
+  }, [route, places, activeDayTab]);
 
   const totalCost = useMemo(() => {
     const scope = activeDayTab === 'all'
@@ -260,7 +282,6 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   ];
 
   const isStorageTab = activeDayTab === 0;
-  const hasDayPlaces = places.some((p) => (p.day ?? 0) > 0);
   const scopeLabel = activeDayTab === 'all' ? '전체' : `Day ${activeDayTab}`;
   const dayNumbers = new Map<string, number>();
   {
@@ -285,6 +306,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
           timeline={timelines.get(todayDay) || new Map()}
           onUpdatePlace={props.onUpdatePlace}
           onOpenDay={() => setActiveDayTab(todayDay)}
+          transitMode={transitMode}
         />
       )}
 
@@ -318,16 +340,21 @@ export default function CourseBuilder(props: CourseBuilderProps) {
             todayDay={todayDay}
           />
 
-          <CourseSummary
-            isRouteCreated={isRouteCreated}
-            directions={directions}
-            transitMode={transitMode}
-            onChangeTransitMode={props.onChangeTransitMode}
-            timeWindow={timeWindow}
-            totalCost={totalCost}
-            memberCount={members.length}
-            scopeLabel={scopeLabel}
-          />
+          {!isStorageTab && (
+            <CourseSummary
+              showModes={Array.from(dayLists.values()).some((list) => list.length >= 2)}
+              transitMode={transitMode}
+              onChangeTransitMode={props.onChangeTransitMode}
+              isRouteCreated={isRouteCreated}
+              routeLoading={props.routeLoading}
+              routeTotals={routeTotals}
+              routeNotice={props.routeNotice}
+              timeWindow={timeWindow}
+              totalCost={totalCost}
+              memberCount={members.length}
+              scopeLabel={scopeLabel}
+            />
+          )}
 
           {isStorageTab && (
             <div className="cb-storage-toolbar">
@@ -389,6 +416,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                       timeline={timeline}
                       dayDate={dateOfDay(schedule, placeDay)}
                       isToday={todayDay !== null && placeDay === todayDay}
+                      transitMode={transitMode}
                       currentUserId={currentUserId}
                       members={members}
                       drag={draggable ? {
@@ -424,6 +452,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                         leg={legByFrom.get(place.id) ?? null}
                         transitMode={transitMode}
                         estimatedMinutes={timeline?.travelNext}
+                        onFocus={props.onFocusLeg}
                       />
                     )}
                   </React.Fragment>
@@ -442,18 +471,17 @@ export default function CourseBuilder(props: CourseBuilderProps) {
             />
           )}
 
-          {hasDayPlaces && (
-            <ShareSection
-              places={places}
-              directions={isRouteCreated ? directions : null}
-              schedule={schedule}
-              transitMode={transitMode}
-              courseName={props.courseName}
-              onShareKakao={props.onShareKakao}
-              onCopyShareLink={props.onCopyShareLink}
-              onCopyInviteLink={props.onCopyInviteLink}
-            />
-          )}
+          <ExportSection
+            places={places}
+            directions={route}
+            routeLines={route ? props.routeLines : null}
+            schedule={schedule}
+            transitMode={transitMode}
+            courseName={props.courseName}
+            courseDescription={props.courseDescription}
+            members={members}
+            onShowToast={onShowToast}
+          />
         </>
       )}
 

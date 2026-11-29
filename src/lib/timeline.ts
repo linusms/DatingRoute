@@ -1,5 +1,5 @@
 import { DEFAULT_STAY_MINUTES, type CoursePlace, type DateSchedule, type TransitMode } from './types';
-import { getStraightLineDistance, getWalkingTimeMs, katechToWgs84, parseCategoryToFacility } from './utils';
+import { estimateTravelMs, parseCategoryToFacility, placeDistanceMeters } from './utils';
 
 export const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -16,7 +16,9 @@ export interface TimelineEntry {
 interface LegLike {
   fromId?: string;
   distance: number; // meters
-  duration: number; // ms (driving)
+  /** ms, already for the selected travel mode */
+  duration: number;
+  estimated?: boolean;
 }
 
 export function stayMinutesOf(place: CoursePlace): number {
@@ -43,17 +45,13 @@ function roundUp5(minutes: number): number {
   return Math.max(5, Math.ceil(minutes / 5) * 5);
 }
 
-/** Travel minutes between two places: a computed route leg when available, else a straight-line estimate. */
+/**
+ * Travel minutes between two places: the computed route leg when available (legs are computed
+ * per travel mode), else a straight-line estimate for that mode.
+ */
 function travelMinutes(a: CoursePlace, b: CoursePlace, mode: TransitMode, leg?: LegLike): { minutes: number; estimated: boolean } {
-  if (leg) {
-    const ms = mode === 'walking' ? getWalkingTimeMs(leg.distance) : leg.duration;
-    return { minutes: roundUp5(ms / 60000), estimated: false };
-  }
-  const pa = katechToWgs84(a.mapx, a.mapy);
-  const pb = katechToWgs84(b.mapx, b.mapy);
-  const meters = getStraightLineDistance(pa.lat, pa.lng, pb.lat, pb.lng);
-  const ms = mode === 'walking' ? getWalkingTimeMs(meters) : ((meters * 1.3) / 25000) * 3600000 + 5 * 60000;
-  return { minutes: roundUp5(ms / 60000), estimated: true };
+  if (leg) return { minutes: roundUp5(leg.duration / 60000), estimated: !!leg.estimated };
+  return { minutes: roundUp5(estimateTravelMs(placeDistanceMeters(a, b), mode) / 60000), estimated: true };
 }
 
 /**

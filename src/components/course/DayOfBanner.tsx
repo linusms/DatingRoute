@@ -1,9 +1,10 @@
 'use client';
 
-import type { CoursePlace, PlaceUpdatableFields } from '@/lib/types';
+import type { CoursePlace, PlaceUpdatableFields, TransitMode } from '@/lib/types';
 import { stripHtml } from '@/lib/utils';
 import { formatClock, type TimelineEntry } from '@/lib/timeline';
-import { kakaoDirectionsToUrl } from '@/lib/links';
+import { naverRouteMode } from '@/lib/links';
+import NaverRouteLink from '../NaverRouteLink';
 
 interface DayOfBannerProps {
   day: number;
@@ -11,10 +12,11 @@ interface DayOfBannerProps {
   timeline: Map<string, TimelineEntry>;
   onUpdatePlace: (id: string, fields: PlaceUpdatableFields) => void;
   onOpenDay: () => void;
+  transitMode: TransitMode;
 }
 
 /** Shown on the date itself: what's next, directions there, and a one-tap "arrived". */
-export default function DayOfBanner({ day, dayPlaces, timeline, onUpdatePlace, onOpenDay }: DayOfBannerProps) {
+export default function DayOfBanner({ day, dayPlaces, timeline, onUpdatePlace, onOpenDay, transitMode }: DayOfBannerProps) {
   if (dayPlaces.length === 0) return null;
   const visitedCount = dayPlaces.filter((p) => p.visitedAt).length;
   const next = dayPlaces.find((p) => !p.visitedAt);
@@ -31,7 +33,7 @@ export default function DayOfBanner({ day, dayPlaces, timeline, onUpdatePlace, o
           <div className="cb-dayof-label">다음 장소{entry ? ` · ${formatClock(entry.arrival)} 도착 예정` : ''}</div>
           <div className="cb-dayof-place">{stripHtml(next.title)}</div>
           <div className="cb-dayof-actions">
-            <a className="btn btn-secondary btn-sm" href={kakaoDirectionsToUrl(next)} target="_blank" rel="noreferrer">🧭 길찾기</a>
+            <NaverRouteLink className="btn btn-secondary btn-sm" to={next} mode={naverRouteMode(transitMode)}>🧭 길찾기</NaverRouteLink>
             <button className="btn btn-primary btn-sm" onClick={() => onUpdatePlace(next.id, { visitedAt: new Date().toISOString() })}>
               ✓ 도착했어요
             </button>

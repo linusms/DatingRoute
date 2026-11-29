@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, type DragEvent } from 'react';
-import { FACILITY_ICONS, FACILITY_LABELS, type CoursePlace, type PlaceUpdatableFields, type RoomMember } from '@/lib/types';
+import { FACILITY_ICONS, FACILITY_LABELS, type CoursePlace, type PlaceUpdatableFields, type RoomMember, type TransitMode } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
 import { formatClock, formatWon, isLikelyClosed, stayMinutesOf, type TimelineEntry } from '@/lib/timeline';
-import { kakaoDirectionsToUrl } from '@/lib/links';
+import { naverRouteMode } from '@/lib/links';
 import { usePlaceInfo } from '@/hooks/usePlaceInfo';
 import type { ReviewMode } from '../ReviewPanel';
 import PlaceLinks from '../PlaceLinks';
+import NaverRouteLink from '../NaverRouteLink';
 import ReactionBar from './ReactionBar';
 import MemoryEditor from './MemoryEditor';
 
@@ -36,6 +37,8 @@ interface PlaceCardProps {
   timeline?: TimelineEntry;
   dayDate: string | null;
   isToday: boolean;
+  /** Travel mode for the day-of "여기로 길찾기" link */
+  transitMode: TransitMode;
   currentUserId: string;
   members: RoomMember[];
   drag: DragHandlers | null;
@@ -186,7 +189,7 @@ export default function PlaceCard(props: PlaceCardProps) {
             onShowSummary={isSelectMode ? undefined : () => props.onShowReview('summary')}
           >
             {isToday && inDay && (
-              <a href={kakaoDirectionsToUrl(place)} target="_blank" rel="noreferrer" className="cb-link-chip">🧭 여기로 길찾기</a>
+              <NaverRouteLink to={place} mode={naverRouteMode(props.transitMode)} className="cb-link-chip">🧭 여기로 길찾기</NaverRouteLink>
             )}
           </PlaceLinks>
 
