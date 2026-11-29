@@ -14,7 +14,7 @@ import type {
 import { useSessionSync, type RemoteEventMeta } from '@/lib/useSessionSync';
 import { decodeCourseFromUrl } from '@/lib/courseStorage';
 import { apiFetch, newPlaceId } from '@/lib/api';
-import { diffPlaces, isStructuralChange, structureKey, type PlaceOps } from '@/lib/placeOps';
+import { diffPlaces, routeKey, type PlaceOps } from '@/lib/placeOps';
 import { stripHtml } from '@/lib/utils';
 
 type SessionMode = 'builder' | null;
@@ -178,7 +178,8 @@ export function useCourseSession({ setActiveTab, showToastMsg, clearDirections, 
         remoteDirtyRef.current = true;
         return;
       }
-      if (structureKey(coursePlacesRef.current) !== structureKey(data.places)) setIsRouteCreated(false);
+      // Someone changed a day's stops: the drawn route no longer matches
+      if (routeKey(coursePlacesRef.current) !== routeKey(data.places)) setIsRouteCreated(false);
       commitPlaces(data.places);
     } catch (err) {
       const status = (err as { status?: number }).status;
@@ -249,7 +250,8 @@ export function useCourseSession({ setActiveTab, showToastMsg, clearDirections, 
     const normalized = next.map((p, i) => (p.order === i ? p : { ...p, order: i }));
     const ops = diffPlaces(prev, normalized, currentUserRef.current?.id ?? null);
     commitPlaces(normalized);
-    if (isStructuralChange(ops)) setIsRouteCreated(false);
+    // Reordering, moving or removing a day's stops makes the drawn route stale (보관함 edits don't)
+    if (routeKey(prev) !== routeKey(normalized)) setIsRouteCreated(false);
 
     const sid = sessionIdRef.current;
     const hasOps = ops.added.length || ops.removedIds.length || ops.patches.length || ops.reactions.length || ops.order;

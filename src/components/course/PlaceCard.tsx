@@ -29,7 +29,6 @@ interface PlaceCardProps {
   isStorageTab: boolean;
   isMultiDay: boolean;
   dayCount: number;
-  isRouteCreated: boolean;
   isSelectMode: boolean;
   isSelected: boolean;
   assignedDays: number[];
@@ -60,7 +59,7 @@ interface PlaceCardProps {
 
 export default function PlaceCard(props: PlaceCardProps) {
   const {
-    place, number, isStorageTab, isMultiDay, dayCount, isRouteCreated, isSelectMode, isSelected,
+    place, number, isStorageTab, isMultiDay, dayCount, isSelectMode, isSelected,
     assignedDays, isConfirmed, timeline, dayDate, isToday, currentUserId, members, drag,
   } = props;
   const [expanded, setExpanded] = useState(false);
@@ -127,7 +126,6 @@ export default function PlaceCard(props: PlaceCardProps) {
           <div className="cb-badges">
             {isConfirmed && <span className="cb-badge love">💖 모두 찜</span>}
             {place.isHold && <span className="cb-badge hold">보류됨</span>}
-            {isStorageTab && isRouteCreated && assignedDays.length > 0 && <span className="cb-badge assigned">Day {assignedDays.join(', ')} 포함됨</span>}
             {closed && <span className="cb-badge warn">⚠️ 휴무일일 수 있어요</span>}
           </div>
 
@@ -163,7 +161,7 @@ export default function PlaceCard(props: PlaceCardProps) {
           {!expanded && (place.cost ?? 0) > 0 && <div className="cb-place-memo-preview">💰 {formatWon(place.cost ?? 0)}</div>}
         </div>
 
-        {!isRouteCreated && !isSelectMode && (
+        {!isSelectMode && (
           <div className="cb-place-side">
             <button
               className="cb-remove-btn"
@@ -195,7 +193,7 @@ export default function PlaceCard(props: PlaceCardProps) {
 
           {!isSelectMode && (
             <div className="cb-place-controls" onClick={(e) => e.stopPropagation()}>
-              {!isRouteCreated && isStorageTab && (
+              {isStorageTab && (
                 // One control for all days: a native picker works well on phones
                 <select
                   className={`cb-day-picker ${assignedDays.length > 0 ? 'on' : ''}`}
@@ -213,7 +211,7 @@ export default function PlaceCard(props: PlaceCardProps) {
                   ))}
                 </select>
               )}
-              {isMultiDay && !isRouteCreated && !isStorageTab && (
+              {isMultiDay && !isStorageTab && (
                 <select className="cb-day-picker" value={placeDay} onChange={(e) => props.onChangeDay(Number(e.target.value))} aria-label="일차 변경">
                   <option value={0}>보관함으로</option>
                   {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (

@@ -15,6 +15,7 @@ import type {
 import type { NewPlaceInput } from '@/hooks/useCourseSession';
 import type { ReviewMode } from './ReviewPanel';
 import { autoDistributePlaces, optimizeRouteTSP, stripHtml } from '@/lib/utils';
+import { routeKey } from '@/lib/placeOps';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
 import { useDragAndDrop } from '@/lib/useDragAndDrop';
 import DateSchedulePicker from './DateSchedulePicker';
@@ -180,15 +181,26 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   /* ─────────── Mutations ─────────── */
 
+  /**
+   * Editing stays open while a route is shown. An edit that changes a day's stops resets the
+   * route (useCourseSession.applyPlaces), so say why the lines disappeared.
+   */
+  const applyEdit = (next: CoursePlace[]) => {
+    if (isRouteCreated && routeKey(next) !== routeKey(places)) {
+      onShowToast('코스가 바뀌어 경로가 초기화됐어요. ‘경로 생성’을 다시 눌러주세요');
+    }
+    onApplyPlaces(next);
+  };
+
   const changePlaceDay = (placeId: string, newDay: number) => {
     const place = places.find((p) => p.id === placeId);
     if (!place) return;
     if (newDay === 0 && places.some((p) => (p.day ?? 0) === 0 && sameTitle(p, place))) {
       // The storage already has this place: the day copy is just removed
-      props.onRemovePlace(placeId);
+      applyEdit(places.filter((p) => p.id !== placeId));
       return;
     }
-    onApplyPlaces(places.map((p) => (p.id === placeId ? { ...p, day: newDay } : p)));
+    applyEdit(places.map((p) => (p.id === placeId ? { ...p, day: newDay } : p)));
   };
 
   const toggleDayCopy = (place: CoursePlace, day: number) => {
@@ -202,6 +214,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   };
 
   const reorderFiltered = (newFiltered: CoursePlace[]) => {
+    if (newFiltered.every((p, i) => p.id === filteredPlaces[i]?.id)) return; // dropped in place
     let next: CoursePlace[];
     if (activeDayTab === 'all') {
       next = [...places.filter((p) => (p.day ?? 0) === 0), ...newFiltered];
@@ -212,7 +225,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
       next = [...places.filter((p) => (p.day ?? 0) !== activeDayTab), ...newFiltered.map((p) => ({ ...p, day: activeDayTab }))];
     }
     next.sort((a, b) => (a.day ?? 0) - (b.day ?? 0));
-    onApplyPlaces(next);
+    applyEdit(next);
   };
 
   /** Moves a card one step within its day (the touch alternative to drag & drop). */
@@ -234,7 +247,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     const current = places.filter((p) => p.day === activeDayTab);
     if (current.length <= 2) return;
     onApplyPlaces([...places.filter((p) => p.day !== activeDayTab), ...optimizeRouteTSP(current, 0)]);
-    onShowToast('가까운 순서로 동선을 정리했어요');
+    onShowToast(isRouteCreated ? '가까운 순서로 정리했어요. ‘경로 생성’을 다시 눌러주세요' : '가까운 순서로 동선을 정리했어요');
   };
 
   const autoDistribute = () => {
@@ -392,7 +405,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                 const next = filteredPlaces[idx + 1];
                 const connectsToNext = !isStorageTab && placeDay > 0 && next && (next.day ?? 0) === placeDay;
                 const timeline = timelines.get(placeDay)?.get(place.id);
-                const draggable = !isRouteCreated && !isSelectMode;
+                const draggable = !isSelectMode;
 
                 return (
                   <React.Fragment key={place.id}>
@@ -408,7 +421,6 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                       isStorageTab={isStorageTab}
                       isMultiDay={isMultiDay}
                       dayCount={dayCount}
-                      isRouteCreated={isRouteCreated}
                       isSelectMode={isSelectMode}
                       isSelected={selectedIds.has(place.id)}
                       assignedDays={isStorageTab ? assignedDaysOf(place) : []}
