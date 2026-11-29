@@ -884,6 +884,7 @@
 
 .cb-similar-modal { width: min(520px, 94vw); }
 .cb-similar-list { display: flex; flex-direction: column; gap: 8px; }
+.cb-similar-scope { margin: 0 0 10px; }
 .cb-similar-item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-card); }
 .cb-similar-info { flex: 1; min-width: 0; }
 .cb-similar-name { font-size: 14px; font-weight: 700; }
@@ -1299,32 +1300,59 @@ button.cb-link-chip { font-family: inherit; line-height: inherit; }
 /* Korean text: break between words, not inside them */
 body { word-break: keep-all; overflow-wrap: break-word; }
 
-/* Reorder buttons: the touch alternative to drag & drop */
+/* Reorder buttons: ▲/▼ next to drag & drop, on every screen */
 .cb-place-side { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; }
 .cb-place-footer { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .cb-place-footer.indented { padding-left: 38px; }
-.cb-move-btns { display: none; gap: 4px; margin-left: auto; }
+.cb-move-btns { display: inline-flex; gap: 4px; margin-left: auto; }
 .cb-move-btns button {
-  width: 32px;
-  height: 30px;
+  width: 30px;
+  height: 26px;
   border: 1px solid var(--color-border);
   border-radius: 6px;
   background: var(--color-bg-secondary);
   color: var(--color-text-secondary);
   font-size: 11px;
   cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
 }
+.cb-move-btns button:not(:disabled):hover { border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cb-move-btns button:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: 1px; }
 .cb-move-btns button:disabled { opacity: 0.3; cursor: default; }
 
+/* The card that just moved, so the eye can follow it */
+.cb-place.is-moved { animation: cb-moved 0.9s ease-out; }
+@keyframes cb-moved {
+  0%, 40% { border-color: var(--color-accent-primary); box-shadow: 0 0 0 3px var(--color-accent-glow); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+
 @media (pointer: coarse), (max-width: 768px) {
-  .cb-move-btns { display: inline-flex; }
+  .cb-move-btns button { width: 34px; height: 30px; }
   .cb-place.is-draggable { cursor: default; }
 }
+
+/* Per-day start time (multi-day schedules) */
+.cb-start-select {
+  padding: 2px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cb-start-select.custom { border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
+.cb-start-select:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: 1px; }
+.cb-summary-time { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cb-day-divider-start { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 12px; }
+.cb-day-divider-start .cb-start-select { font-size: 12px; }
 
 /* Bigger touch targets on touch screens */
 @media (pointer: coarse) {
   .cb-link-chip, .cb-chip-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; }
-  .cb-day-picker, .cb-stay-select, .cb-day-select { min-height: 32px; }
+  .cb-day-picker, .cb-stay-select, .cb-day-select, .cb-start-select { min-height: 32px; }
   .cb-remove-btn { width: 34px; height: 34px; }
   .cb-reaction { min-height: 32px; }
   .icon-btn { min-width: 40px; min-height: 40px; }

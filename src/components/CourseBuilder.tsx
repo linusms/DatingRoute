@@ -16,6 +16,7 @@ import type { NewPlaceInput } from '@/hooks/useCourseSession';
 import type { ReviewMode } from './ReviewPanel';
 import { autoDistributePlaces, optimizeRouteTSP, stripHtml } from '@/lib/utils';
 import { routeKey } from '@/lib/placeOps';
+import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
 import { useDragAndDrop } from '@/lib/useDragAndDrop';
 import DateSchedulePicker from './DateSchedulePicker';
@@ -24,6 +25,7 @@ import CourseActions from './course/CourseActions';
 import CourseSummary, { type RouteTotals } from './course/CourseSummary';
 import DayTabs from './course/DayTabs';
 import DayOfBanner from './course/DayOfBanner';
+import DayStartSelect from './course/DayStartSelect';
 import LegConnector from './course/LegConnector';
 import PlaceCard from './course/PlaceCard';
 import ExportSection from './course/ExportSection';
@@ -75,14 +77,12 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lovedOnly, setLovedOnly] = useState(false);
   const [similarFor, setSimilarFor] = useState<CoursePlace | null>(null);
+  /** The card just moved with ▲/▼, briefly highlighted so it is easy to follow */
+  const [movedId, setMovedId] = useState<string | null>(null);
 
   /* ─────────── Days ─────────── */
 
-  const dayCount = useMemo(() => {
-    if (!schedule?.startDate || !schedule?.endDate) return 1;
-    const diff = Math.round((Date.parse(`${schedule.endDate}T00:00:00`) - Date.parse(`${schedule.startDate}T00:00:00`)) / 86400000) + 1;
-    return Math.max(1, Math.min(30, diff));
-  }, [schedule]);
+  const dayCount = scheduleDayCount(schedule);
   const isMultiDay = dayCount > 1;
   const todayDay = todayDayNumber(schedule);
 
@@ -125,7 +125,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const timelines = useMemo(() => {
     const result = new Map<number, Map<string, TimelineEntry>>();
     const legs = route ? route.legs : [];
-    dayLists.forEach((list, day) => result.set(day, computeDayTimeline(list, schedule, transitMode, legs)));
+    dayLists.forEach((list, day) => result.set(day, computeDayTimeline(list, schedule, transitMode, legs, day)));
     return result;
   }, [dayLists, schedule, transitMode, route]);
 
@@ -172,12 +172,16 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     };
   }, [route, places, activeDayTab]);
 
-  const totalCost = useMemo(() => {
-    const scope = activeDayTab === 'all'
-      ? places.filter((p) => (p.day ?? 0) > 0)
-      : activeDayTab === 0 ? [] : places.filter((p) => p.day === activeDayTab);
-    return scope.reduce((sum, p) => sum + (p.cost ?? 0), 0);
-  }, [places, activeDayTab]);
+  /** Props for a day's start-time picker; multi-day schedules only (one day uses the schedule's start time). */
+  const dayStartProps = (day: number) => {
+    if (!isMultiDay || !schedule) return null;
+    return {
+      day,
+      value: schedule.dayStartTimes?.[String(day)],
+      defaultTime: schedule.startTime,
+      onChange: (time: string | null) => props.onScheduleChange(withDayStartTime(schedule, day, time)),
+    };
+  };
 
   /* ─────────── Mutations ─────────── */
 
@@ -236,6 +240,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     if ((list[idx].day ?? 0) !== (list[target].day ?? 0)) return;
     [list[idx], list[target]] = [list[target], list[idx]];
     reorderFiltered(list);
+    setMovedId(list[target].id);
   };
   const canMove = (idx: number, delta: -1 | 1) => {
     const other = filteredPlaces[idx + delta];
@@ -363,8 +368,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
               routeTotals={routeTotals}
               routeNotice={props.routeNotice}
               timeWindow={timeWindow}
-              totalCost={totalCost}
-              memberCount={members.length}
+              dayStart={typeof activeDayTab === 'number' && activeDayTab > 0 ? dayStartProps(activeDayTab) : null}
               scopeLabel={scopeLabel}
             />
           )}
@@ -409,12 +413,21 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
                 return (
                   <React.Fragment key={place.id}>
-                    {showDayHeader && (
-                      <div className="cb-day-divider" style={{ marginTop: idx === 0 ? 0 : 20 }}>
-                        <span className="cb-day-divider-label">📅 {getDayLabel(placeDay)}</span>
-                        <span className="cb-day-divider-line" />
-                      </div>
-                    )}
+                    {showDayHeader && (() => {
+                      const startProps = dayStartProps(placeDay);
+                      return (
+                        <div className="cb-day-divider" style={{ marginTop: idx === 0 ? 0 : 20 }}>
+                          <span className="cb-day-divider-label">📅 {getDayLabel(placeDay)}</span>
+                          <span className="cb-day-divider-line" />
+                          {startProps && (
+                            <span className="cb-day-divider-start">
+                              <span aria-hidden="true">🕐</span>
+                              <DayStartSelect {...startProps} />
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <PlaceCard
                       place={place}
                       number={dayNumbers.get(place.id) ?? idx + 1}
@@ -456,6 +469,8 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                       onUploadPhoto={(file) => props.onUploadPhoto(place.id, file)}
                       onMoveUp={draggable && !isStorageTab && canMove(idx, -1) ? () => moveBy(idx, -1) : undefined}
                       onMoveDown={draggable && !isStorageTab && canMove(idx, 1) ? () => moveBy(idx, 1) : undefined}
+                      justMoved={movedId === place.id}
+                      onMoveSettled={() => setMovedId(null)}
                     />
                     {connectsToNext && (
                       <LegConnector

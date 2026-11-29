@@ -93,6 +93,32 @@ export function parseCategoryToFacility(category: string): import('@/lib/types')
   return 'other';
 }
 
+/** Naver's top-level groups, matched against the first level of a category path (order matters) */
+const MAJOR_CATEGORIES: [string, RegExp][] = [
+  ['카페', /카페|디저트|베이커리|제과|커피|빙수|아이스크림|찻집|전통차/],
+  ['술집', /술집|주점|호프|이자카야|포장마차/],
+  ['음식점', /음식|한식|중식|일식|양식|분식|뷔페|치킨|패스트푸드|햄버거|피자|고기|해물|생선|국수|냉면|레스토랑|브런치|샌드위치|샐러드|도시락/],
+  ['여행·명소', /여행|명소|관광|공원|유원지|테마파크|해수욕장|해변/],
+  ['문화·예술', /문화|예술|영화|공연|전시|미술|박물|갤러리|기념관|과학관/],
+  ['쇼핑', /쇼핑|유통|패션|의류|잡화|가구|인테리어|서점|백화점|시장|아울렛|화장품|소품|문구|꽃/],
+  ['숙박', /숙박|호텔|모텔|펜션|리조트|게스트하우스|캠핑|글램핑/],
+  ['스포츠·오락', /스포츠|오락|레저|게임|방탈출|볼링|노래|당구|클라이밍|골프/],
+];
+
+/**
+ * Naver's major category ("대분류") of a local-search category path, e.g. "카페,디저트>북카페" → "카페".
+ * Naver files some places under a generic "음식점" first ("음식점>카페,디저트", "음식점>술집>요리주점")
+ * and others under their own group ("카페,디저트>카페", "한식>생선회"), so the level under "음식점" is
+ * used in that case, and known groups are matched by name. Empty when there is no category.
+ */
+export function majorCategory(category: string): string {
+  const levels = category.split('>').map((s) => s.trim()).filter(Boolean);
+  if (levels.length === 0) return '';
+  const top = levels[0] === '음식점' && levels[1] ? levels[1] : levels[0];
+  for (const [name, pattern] of MAJOR_CATEGORIES) if (pattern.test(top)) return name;
+  return top.replace(/,/g, '·');
+}
+
 /**
  * Convert YYYYMMDD to YYYY-MM-DD
  */

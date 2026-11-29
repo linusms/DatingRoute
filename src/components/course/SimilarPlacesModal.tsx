@@ -27,6 +27,8 @@ interface SimilarPlacesModalProps {
 /** "비슷한 곳": nearby places of the same kind that can replace this one in place. */
 export default function SimilarPlacesModal({ place, onClose, onPick }: SimilarPlacesModalProps) {
   const [items, setItems] = useState<SimilarPlace[] | null>(null);
+  /** Naver major category the results were limited to ('' when the place has none) */
+  const [major, setMajor] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,7 +42,11 @@ export default function SimilarPlacesModal({ place, onClose, onPick }: SimilarPl
     let alive = true;
     fetch(`/api/places/similar?${params}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('검색 실패'))))
-      .then((data) => { if (alive) setItems(data.places || []); })
+      .then((data) => {
+        if (!alive) return;
+        setItems(data.places || []);
+        setMajor(typeof data.major === 'string' ? data.major : '');
+      })
       .catch(() => { if (alive) setError('비슷한 곳을 찾지 못했어요.'); });
     return () => { alive = false; };
   }, [place]);
@@ -55,7 +61,12 @@ export default function SimilarPlacesModal({ place, onClose, onPick }: SimilarPl
         <div className="modal-body">
           {error && <p className="cb-muted">{error}</p>}
           {!error && items === null && <p className="cb-muted">근처에서 찾는 중...</p>}
-          {items && items.length === 0 && <p className="cb-muted">2km 안에서 비슷한 곳을 찾지 못했어요.</p>}
+          {items && items.length > 0 && major && (
+            <p className="cb-muted cb-small cb-similar-scope">‘{major}’ 분류에서 2km 안에 있는 곳이에요.</p>
+          )}
+          {items && items.length === 0 && (
+            <p className="cb-muted">{major ? `2km 안에서 같은 분류(${major})의 장소를 찾지 못했어요.` : '2km 안에서 비슷한 곳을 찾지 못했어요.'}</p>
+          )}
           <div className="cb-similar-list">
             {items?.map((item) => (
               <div key={item.name} className="cb-similar-item">

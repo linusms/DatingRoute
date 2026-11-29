@@ -70,7 +70,7 @@ export default async function SharedCoursePage({ params }: PageProps) {
 
         {dayNumbers.map((day) => {
           const list = days.get(day)!;
-          const timeline = computeDayTimeline(list, course.schedule, 'driving');
+          const timeline = computeDayTimeline(list, course.schedule, 'driving', [], day);
           return (
             <section key={day} className="share-page-day">
               {(dayNumbers.length > 1 || course.schedule) && (

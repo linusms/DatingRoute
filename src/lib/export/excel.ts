@@ -60,7 +60,7 @@ function styles(theme: ExportTheme) {
 
 function summarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
   const { cell, header, day } = styles(theme);
-  const width = 8;
+  const width = 7;
   const span = (value: string, extra: Partial<CellObject> = {}): Row =>
     [{ value, columnSpan: width, alignVertical: 'center', ...extra }, ...Array<null>(width - 1).fill(null)];
   const keyValue = (key: string, value: CellObject['value'], extra: Partial<CellObject> = {}): Row => [
@@ -82,9 +82,8 @@ function summarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
     keyValue('장소', `${model.totals.places}곳`),
     keyValue('총 이동', travelText),
     keyValue('교통비 (1인)', model.totals.fare, { format: WON, align: 'left' }),
-    keyValue('예상 비용', model.totals.cost, { format: WON, align: 'left' }),
     span(''),
-    ['일차', '날짜', '장소 수', '예상 일정', '이동 시간', '이동 거리', '교통비 (1인)', '예상 비용'].map(header),
+    ['일차', '날짜', '장소 수', '예상 일정', '이동 시간', '이동 거리', '교통비 (1인)'].map(header),
     ...model.days.map((d): Row => [
       day(d.day, `Day ${d.day}`),
       cell(d.date ? d.label.replace(/^Day \d+ · /, '') : '-', { align: 'center' }),
@@ -93,7 +92,6 @@ function summarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
       cell(Math.round(d.travelMs / 60000), { format: MINUTES, align: 'right' }),
       cell(d.distance / 1000, { format: KM, align: 'right' }),
       cell(d.fare, { format: WON, align: 'right' }),
-      cell(d.cost, { format: WON, align: 'right' }),
     ]),
     [
       cell('합계', { fontWeight: 'bold', align: 'center', backgroundColor: mixHex(theme.accent, theme.card, 0.88), topBorderStyle: 'medium', topBorderColor: theme.accent }),
@@ -104,11 +102,10 @@ function summarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
         Math.round(model.totals.travelMs / 60000),
         model.totals.distance / 1000,
         model.totals.fare,
-        model.totals.cost,
       ].map((value, i) => cell(value, {
         fontWeight: 'bold',
         align: i === 1 ? 'center' : 'right',
-        format: [undefined, '0"곳"', undefined, MINUTES, KM, WON, WON][i],
+        format: [undefined, '0"곳"', undefined, MINUTES, KM, WON][i],
         backgroundColor: mixHex(theme.accent, theme.card, 0.88),
         topBorderStyle: 'medium',
         topBorderColor: theme.accent,
@@ -121,7 +118,7 @@ function summarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
   return {
     data,
     sheet: '요약',
-    columns: [{ width: 14 }, { width: 18 }, { width: 10 }, { width: 18 }, { width: 12 }, { width: 12 }, { width: 14 }, { width: 14 }],
+    columns: [{ width: 14 }, { width: 18 }, { width: 10 }, { width: 18 }, { width: 12 }, { width: 12 }, { width: 14 }],
     showGridLines: false,
   };
 }
@@ -133,10 +130,10 @@ function itinerarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet
 
   const headers = [
     '일차', '날짜', '순서', '도착', '출발', '머무는 시간', '장소', '분류', '주소',
-    '다음 장소까지', '이동 시간', '이동 거리', '교통비', '예상 비용', '메모', '네이버 지도', '홈페이지',
+    '다음 장소까지', '이동 시간', '이동 거리', '교통비', '메모', '네이버 지도', '홈페이지',
     ...(hasMemories ? ['방문', '별점', '후기'] : []),
   ];
-  const widths = [8, 16, 6, 9, 9, 10, 26, 10, 36, 30, 10, 10, 10, 12, 32, 12, 12, ...(hasMemories ? [12, 8, 32] : [])];
+  const widths = [8, 16, 6, 9, 9, 10, 26, 10, 36, 30, 10, 10, 10, 32, 12, 12, ...(hasMemories ? [12, 8, 32] : [])];
 
   const rows: Row[] = stops.map(({ d, stop, firstOfDay }) => {
     // A heavier line where a new day starts
@@ -159,7 +156,6 @@ function itinerarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet
       c(stop.next ? (leg ? Math.round(leg.duration / 60000) : stop.next.minutes) : '', { format: MINUTES, align: 'right' }),
       c(leg ? leg.distance / 1000 : '', { format: KM, align: 'right' }),
       c(leg?.fare ?? '', { format: WON, align: 'right' }),
-      c(stop.place.cost ?? '', { format: WON, align: 'right' }),
       c(stop.place.memo || '', { wrap: true }),
       { ...hyperlink(naverSearchUrl(stop.title), '지도 보기'), ...edge, textColor: theme.accent, align: 'center', alignVertical: 'center', borderStyle: 'thin', borderColor: theme.border },
       homepage
@@ -186,21 +182,20 @@ function itinerarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet
 function storageSheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet | null {
   if (model.storage.length === 0) return null;
   const { cell, header } = styles(theme);
-  const headers = ['장소', '분류', '주소', '담긴 일정', '모두 찜', '예상 비용', '메모', '네이버 지도'];
+  const headers = ['장소', '분류', '주소', '담긴 일정', '모두 찜', '메모', '네이버 지도'];
   const rows: Row[] = model.storage.map((s) => [
     cell(s.title, { fontWeight: 'bold', wrap: true }),
     cell(s.facilityLabel, { align: 'center', textColor: theme.textSecondary }),
     cell(s.place.roadAddress || s.place.address || '', { wrap: true, textColor: theme.textSecondary }),
     cell(s.assignedDays.length > 0 ? s.assignedDays.map((d) => `Day ${d}`).join(', ') : '-', { align: 'center' }),
     cell(s.lovedByAll ? '❤️' : '', { align: 'center' }),
-    cell(s.place.cost ?? '', { format: WON, align: 'right' }),
     cell(s.place.memo || '', { wrap: true }),
     { ...hyperlink(naverSearchUrl(s.title), '지도 보기'), textColor: theme.accent, align: 'center', alignVertical: 'center', borderStyle: 'thin', borderColor: theme.border },
   ]);
   return {
     data: [headers.map(header), ...rows],
     sheet: '보관함',
-    columns: [{ width: 26 }, { width: 10 }, { width: 36 }, { width: 14 }, { width: 8 }, { width: 12 }, { width: 32 }, { width: 12 }],
+    columns: [{ width: 26 }, { width: 10 }, { width: 36 }, { width: 14 }, { width: 8 }, { width: 32 }, { width: 12 }],
     stickyRowsCount: 1,
     showGridLines: false,
   };

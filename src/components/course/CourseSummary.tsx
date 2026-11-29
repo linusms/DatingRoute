@@ -1,8 +1,10 @@
 'use client';
 
+import type { ComponentProps } from 'react';
 import { TRANSIT_MODES, TRANSIT_MODE_ICONS, TRANSIT_MODE_LABELS, type TransitMode } from '@/lib/types';
 import { formatDuration } from '@/lib/utils';
 import { formatClock, formatWon } from '@/lib/timeline';
+import DayStartSelect from './DayStartSelect';
 
 /** Route totals for the active tab (전체 or one day) */
 export interface RouteTotals {
@@ -26,8 +28,8 @@ interface CourseSummaryProps {
   routeNotice: string | null;
   /** Planned time window of the active day (minutes from midnight) */
   timeWindow: { start: number; end: number; overEnd: boolean; endTime?: string } | null;
-  totalCost: number;
-  memberCount: number;
+  /** Start-time picker for the active day (multi-day schedules) */
+  dayStart: ComponentProps<typeof DayStartSelect> | null;
   scopeLabel: string;
 }
 
@@ -40,11 +42,10 @@ export default function CourseSummary({
   routeTotals,
   routeNotice,
   timeWindow,
-  totalCost,
-  memberCount,
+  dayStart,
   scopeLabel,
 }: CourseSummaryProps) {
-  if (!showModes && !timeWindow && totalCost <= 0) return null;
+  if (!showModes && !timeWindow) return null;
   const modeLabel = TRANSIT_MODE_LABELS[transitMode];
   const approx = routeTotals && routeTotals.estimatedCount > 0 ? '약 ' : '';
 
@@ -102,26 +103,16 @@ export default function CourseSummary({
         <div className="cb-summary-note">{routeNotice}</div>
       )}
 
-      {(timeWindow || totalCost > 0) && (
+      {timeWindow && (
         <div className="cb-summary-row cb-summary-sub">
-          {timeWindow && (
-            <div>
-              <div className="cb-summary-label">{scopeLabel} 예상 일정</div>
-              <div className={`cb-summary-small ${timeWindow.overEnd ? 'warn' : ''}`}>
-                {formatClock(timeWindow.start)} – {formatClock(timeWindow.end)}
-                {timeWindow.overEnd && timeWindow.endTime && ` (종료 ${timeWindow.endTime} 초과)`}
-              </div>
+          <div>
+            <div className="cb-summary-label">{scopeLabel} 예상 일정</div>
+            <div className={`cb-summary-small cb-summary-time ${timeWindow.overEnd ? 'warn' : ''}`}>
+              {dayStart ? <DayStartSelect {...dayStart} /> : formatClock(timeWindow.start)}
+              <span>– {formatClock(timeWindow.end)}</span>
+              {timeWindow.overEnd && timeWindow.endTime && <span>(종료 {timeWindow.endTime} 초과)</span>}
             </div>
-          )}
-          {totalCost > 0 && (
-            <div className="cb-summary-right">
-              <div className="cb-summary-label">{scopeLabel} 예상 비용</div>
-              <div className="cb-summary-small">
-                {formatWon(totalCost)}
-                {memberCount > 1 && <span className="cb-muted"> · 1인 {formatWon(totalCost / memberCount)}</span>}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       )}
     </div>

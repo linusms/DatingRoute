@@ -172,7 +172,7 @@ export default function ExportSection(props: ExportSectionProps) {
             <span className="cb-export-icon" aria-hidden="true">📊</span>
             <span className="cb-export-text">
               <strong>{excelBusy ? '만드는 중…' : '엑셀 파일'}</strong>
-              <small>장소·시간·비용 정리</small>
+              <small>장소·시간·메모 정리</small>
             </span>
           </button>
         </div>

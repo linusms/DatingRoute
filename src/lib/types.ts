@@ -20,7 +20,7 @@ export interface CoursePlace extends Place {
   addedBy?: string;
   /** 머무는 시간(분). 비어 있으면 시설 종류별 기본값을 씁니다. */
   stayMinutes?: number | null;
-  /** 1인 기준이 아닌, 이 장소의 예상 총비용(원) */
+  /** 이 장소의 예상 총비용(원). 화면에서는 더 이상 입력·표시하지 않지만 기존 값은 DB에 남아 있어요. */
   cost?: number | null;
   visitedAt?: string | null;
   rating?: number | null;
@@ -166,8 +166,10 @@ export const DEFAULT_STAY_MINUTES: Record<FacilityType, number> = {
 export interface DateSchedule {
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
-  startTime: string; // HH:mm
+  startTime: string; // HH:mm, the start of every day unless the day has its own
   endTime: string;   // HH:mm
+  /** Day N ("1", "2", …) → that day's own start time ("HH:mm"); multi-day schedules only */
+  dayStartTimes?: Record<string, string>;
 }
 
 /* ---- Review types (ReviewPanel) ---- */

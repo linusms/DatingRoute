@@ -99,9 +99,13 @@ export default function DateSchedulePicker({
     return `${sdStr} ~ ${ed.getMonth() + 1}/${ed.getDate()}`;
   };
 
+  const isMultiDayRange = !!startDate && !!endDate && endDate !== startDate;
+
   const handleApply = () => {
     if (!startDate) return;
     onScheduleChange({
+      // Keeps the per-day start times set in the course list
+      ...(schedule ?? {}),
       startDate,
       endDate: endDate || startDate,
       startTime,
@@ -184,7 +188,7 @@ export default function DateSchedulePicker({
           {/* Time Inputs */}
           <div className="dsp-time-row">
             <div className="dsp-time-input">
-              <label>시작 시간</label>
+              <label>{isMultiDayRange ? '기본 시작 시간' : '시작 시간'}</label>
               <input
                 type="time"
                 value={startTime}
@@ -203,6 +207,9 @@ export default function DateSchedulePicker({
               />
             </div>
           </div>
+          {isMultiDayRange && (
+            <p className="dsp-time-hint">날짜마다 시작 시간을 다르게 하려면 경로 목록에서 각 날짜의 🕐 시작 시간을 바꿔주세요.</p>
+          )}
           <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'center' }}>
             <button
               onClick={handleApply}
