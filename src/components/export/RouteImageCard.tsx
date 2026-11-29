@@ -66,7 +66,6 @@ const RouteImageCard = forwardRef<HTMLDivElement, RouteImageCardProps>(function 
           {totals.travelMs > 0 && <span className="rx-stat">이동 <b>{approx}{formatDuration(totals.travelMs)}</b></span>}
           {totals.distance > 0 && <span className="rx-stat"><b>{approx}{(totals.distance / 1000).toFixed(1)}km</b></span>}
           {totals.fare > 0 && <span className="rx-stat">교통비 <b>{formatWon(totals.fare)}</b></span>}
-          {totals.cost > 0 && <span className="rx-stat">예상 비용 <b>{formatWon(totals.cost)}</b></span>}
         </div>
       </header>
 
@@ -96,7 +95,6 @@ const RouteImageCard = forwardRef<HTMLDivElement, RouteImageCardProps>(function 
                     </div>
                     <div className="rx-stop-time">
                       {formatClock(stop.arrival)} 도착 · {stop.stay}분
-                      {(stop.place.cost ?? 0) > 0 && <span className="rx-muted"> · {formatWon(stop.place.cost ?? 0)}</span>}
                     </div>
                     <div className="rx-stop-addr">{stop.place.roadAddress || stop.place.address}</div>
                     {stop.place.memo && <div className="rx-stop-memo">📝 {stop.place.memo}</div>}

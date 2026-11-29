@@ -1536,6 +1536,13 @@ body {
   padding-top: 20px;
 }
 
+.dsp-time-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  word-break: keep-all;
+}
+
 .dsp-search-btn {
   width: 100%;
   padding: 12px !important;

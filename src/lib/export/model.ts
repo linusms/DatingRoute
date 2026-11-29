@@ -51,7 +51,6 @@ export interface ExportDay {
   estimatedLegs: number;
   distance: number; // meters (route legs only)
   fare: number;
-  cost: number;
   lines: RouteLine[];
 }
 
@@ -77,7 +76,7 @@ export interface CourseExportModel {
   memberNames: string[];
   /** "2026.11.28 (토) – 11.29 (일) · 12:00–22:00" */
   periodLabel: string;
-  totals: { places: number; travelMs: number; estimatedLegs: number; distance: number; fare: number; cost: number };
+  totals: { places: number; travelMs: number; estimatedLegs: number; distance: number; fare: number };
   createdAt: Date;
 }
 
@@ -127,7 +126,7 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
 
   const days: ExportDay[] = Array.from(byDay.keys()).sort((a, b) => a - b).map((day) => {
     const list = byDay.get(day)!;
-    const timeline = computeDayTimeline(list, schedule, mode, legs);
+    const timeline = computeDayTimeline(list, schedule, mode, legs, day);
     const stops: ExportStop[] = list.map((place, i) => {
       const t = timeline.get(place.id)!;
       const facility = parseCategoryToFacility(place.category);
@@ -161,7 +160,6 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
       estimatedLegs: stops.filter((s) => s.next && (!s.next.leg || s.next.leg.estimated)).length,
       distance: dayLegs.reduce((sum, l) => sum + l.distance, 0),
       fare: dayLegs.reduce((sum, l) => sum + (l.fare ?? 0), 0),
-      cost: list.reduce((sum, p) => sum + (p.cost ?? 0), 0),
       lines: (input.routeLines ?? []).filter((l) => l.day === day),
     };
   });
@@ -191,7 +189,6 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
       estimatedLegs: days.reduce((sum, d) => sum + d.estimatedLegs, 0),
       distance: days.reduce((sum, d) => sum + d.distance, 0),
       fare: days.reduce((sum, d) => sum + d.fare, 0),
-      cost: days.reduce((sum, d) => sum + d.cost, 0),
     },
     createdAt: new Date(),
   };

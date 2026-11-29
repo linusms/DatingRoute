@@ -13,6 +13,7 @@ import {
   type RoomMember,
   type User,
 } from './types';
+import { sanitizeSchedule } from './schedule';
 
 // 서버 전용 키(secret / service_role)로 접속합니다. RLS를 우회하므로 절대 클라이언트로 노출하면 안 됩니다.
 const serverKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -747,21 +748,6 @@ export async function getLiveCourseDetails(roomId: string): Promise<{ displayNam
     description: data.description || '',
     schedule: data.schedule ?? null,
     aiHistory: data.ai_history ?? null,
-  };
-}
-
-function sanitizeSchedule(value: unknown): DateSchedule | null {
-  if (!value || typeof value !== 'object') return null;
-  const s = value as Record<string, unknown>;
-  const date = /^\d{4}-\d{2}-\d{2}$/;
-  const time = /^\d{2}:\d{2}$/;
-  if (typeof s.startDate !== 'string' || !date.test(s.startDate)) return null;
-  const endDate = typeof s.endDate === 'string' && date.test(s.endDate) ? s.endDate : s.startDate;
-  return {
-    startDate: s.startDate,
-    endDate: endDate < s.startDate ? s.startDate : endDate,
-    startTime: typeof s.startTime === 'string' && time.test(s.startTime) ? s.startTime : '12:00',
-    endTime: typeof s.endTime === 'string' && time.test(s.endTime) ? s.endTime : '22:00',
   };
 }
 

@@ -15,6 +15,7 @@ import { useSessionSync, type RemoteEventMeta } from '@/lib/useSessionSync';
 import { decodeCourseFromUrl } from '@/lib/courseStorage';
 import { apiFetch, newPlaceId } from '@/lib/api';
 import { diffPlaces, routeKey, type PlaceOps } from '@/lib/placeOps';
+import { sanitizeSchedule } from '@/lib/schedule';
 import { stripHtml } from '@/lib/utils';
 
 type SessionMode = 'builder' | null;
@@ -575,10 +576,12 @@ export function useCourseSession({ setActiveTab, showToastMsg, clearDirections, 
 
   /** Schedule changes are saved explicitly (never from an effect), so joining a room can't overwrite it. */
   const handleScheduleChange = useCallback((next: DateSchedule | null) => {
-    setSchedule(next);
+    // Same cleanup as the server, e.g. per-day start times outside a shortened range are dropped
+    const clean = sanitizeSchedule(next);
+    setSchedule(clean);
     const sid = sessionIdRef.current;
     if (!sid) return;
-    apiFetch(`/api/sessions/${sid}/schedule`, { method: 'PUT', json: { schedule: next } })
+    apiFetch(`/api/sessions/${sid}/schedule`, { method: 'PUT', json: { schedule: clean } })
       .catch(() => showToastMsg('일정을 저장하지 못했어요.'));
   }, [showToastMsg]);
 

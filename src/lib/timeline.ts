@@ -1,5 +1,6 @@
 import { DEFAULT_STAY_MINUTES, type CoursePlace, type DateSchedule, type TransitMode } from './types';
 import { estimateTravelMs, parseCategoryToFacility, placeDistanceMeters } from './utils';
+import { dayStartTime } from './schedule';
 
 export const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -56,15 +57,17 @@ function travelMinutes(a: CoursePlace, b: CoursePlace, mode: TransitMode, leg?: 
 
 /**
  * Arrival/departure times for one day's places, in visiting order.
- * Starts at the schedule's start time (default 12:00) and warns past its end time.
+ * Starts at that day's start time (the schedule's unless the day has its own; default 12:00)
+ * and warns past the schedule's end time.
  */
 export function computeDayTimeline(
   dayPlaces: CoursePlace[],
   schedule: DateSchedule | null,
   mode: TransitMode,
-  legs: LegLike[] = []
+  legs: LegLike[] = [],
+  day: number = dayPlaces[0]?.day ?? 1
 ): Map<string, TimelineEntry> {
-  const start = parseClock(schedule?.startTime, 12 * 60);
+  const start = parseClock(dayStartTime(schedule, day), 12 * 60);
   const end = schedule?.endTime ? parseClock(schedule.endTime, 24 * 60) : null;
   const legByFrom = new Map(legs.filter((l) => l.fromId).map((l) => [l.fromId as string, l]));
 

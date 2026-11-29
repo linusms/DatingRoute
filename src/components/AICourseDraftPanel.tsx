@@ -5,6 +5,7 @@ import type { AICourseDraft, CoursePlace, DateSchedule, Place } from '@/lib/type
 import type { NewPlaceInput } from '@/hooks/useCourseSession';
 import { stripHtml } from '@/lib/utils';
 import { formatClock, parseClock } from '@/lib/timeline';
+import { dayStartTime } from '@/lib/schedule';
 
 const THEMES = ['분위기 좋은', '비 오는 날 실내', '조용한 대화', '기념일', '가성비', '야경', '산책'];
 
@@ -63,8 +64,8 @@ export default function AICourseDraftPanel({ coursePlaces, schedule, onAddPlaces
 
   const items = draft?.items ?? [];
   const inputs: NewPlaceInput[] = items.map((it) => ({ ...it.place, stayMinutes: it.stayMinutes }));
-  // Rough preview times: stay + ~20 minutes of travel between places
-  const startClock = parseClock(schedule?.startTime, 12 * 60);
+  // Rough preview times from the chosen day's start: stay + ~20 minutes of travel between places
+  const startClock = parseClock(dayStartTime(schedule, dayCount > 1 ? targetDay : 1), 12 * 60);
   const arrivals = items.reduce<number[]>((acc, _it, i) => {
     acc.push(i === 0 ? startClock : acc[i - 1] + items[i - 1].stayMinutes + 20);
     return acc;

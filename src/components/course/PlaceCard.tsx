@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { FACILITY_ICONS, FACILITY_LABELS, type CoursePlace, type PlaceUpdatableFields, type RoomMember, type TransitMode } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
-import { formatClock, formatWon, isLikelyClosed, stayMinutesOf, type TimelineEntry } from '@/lib/timeline';
+import { formatClock, isLikelyClosed, stayMinutesOf, type TimelineEntry } from '@/lib/timeline';
 import { naverRouteMode } from '@/lib/links';
 import { usePlaceInfo } from '@/hooks/usePlaceInfo';
 import type { ReviewMode } from '../ReviewPanel';
@@ -52,9 +52,12 @@ interface PlaceCardProps {
   onReact: (emoji: string | null) => void;
   onOpenSimilar: () => void;
   onUploadPhoto: (file: Blob | null) => Promise<void>;
-  /** Reorder without drag & drop (touch screens). Undefined when that direction isn't possible. */
+  /** Reorder with ▲/▼ instead of drag & drop. Undefined when that direction isn't possible. */
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  /** This card was just moved with ▲/▼: highlight it and keep it in view */
+  justMoved?: boolean;
+  onMoveSettled?: () => void;
 }
 
 export default function PlaceCard(props: PlaceCardProps) {
@@ -64,15 +67,18 @@ export default function PlaceCard(props: PlaceCardProps) {
   } = props;
   const [expanded, setExpanded] = useState(false);
   const [memo, setMemo] = useState(place.memo || '');
-  const [cost, setCost] = useState(place.cost != null ? String(place.cost) : '');
 
-  // Re-sync drafts when the server copy changes (another member edited)
-  const [synced, setSynced] = useState({ memo: place.memo || '', cost: place.cost });
-  if ((place.memo || '') !== synced.memo || place.cost !== synced.cost) {
-    setSynced({ memo: place.memo || '', cost: place.cost });
+  // Re-sync the draft when the server copy changes (another member edited)
+  const [syncedMemo, setSyncedMemo] = useState(place.memo || '');
+  if ((place.memo || '') !== syncedMemo) {
+    setSyncedMemo(place.memo || '');
     setMemo(place.memo || '');
-    setCost(place.cost != null ? String(place.cost) : '');
   }
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (props.justMoved) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [props.justMoved, number]);
 
   const placeDay = place.day ?? 0;
   const inDay = placeDay > 0;
@@ -83,16 +89,11 @@ export default function PlaceCard(props: PlaceCardProps) {
   const visited = !!place.visitedAt;
   const dimmed = place.isHold || (isStorageTab && assignedDays.length > 0);
 
-  const saveCost = () => {
-    const digits = cost.replace(/[^\d]/g, '');
-    const value = digits ? Math.min(100_000_000, parseInt(digits, 10)) : null;
-    if (value !== (place.cost ?? null)) props.onUpdate({ cost: value });
-    setCost(value != null ? String(value) : '');
-  };
-
   return (
     <div
-      className={`cb-place ${dimmed ? 'is-dimmed' : ''} ${visited ? 'is-visited' : ''} ${isSelected ? 'is-selected' : ''} ${drag?.draggable ? 'is-draggable' : ''}`}
+      ref={rootRef}
+      className={`cb-place ${dimmed ? 'is-dimmed' : ''} ${visited ? 'is-visited' : ''} ${isSelected ? 'is-selected' : ''} ${drag?.draggable ? 'is-draggable' : ''} ${props.justMoved ? 'is-moved' : ''}`}
+      onAnimationEnd={(e) => { if (e.animationName === 'cb-moved') props.onMoveSettled?.(); }}
       draggable={drag?.draggable}
       onDragStart={drag?.onDragStart}
       onDragEnter={drag?.onDragEnter}
@@ -158,7 +159,6 @@ export default function PlaceCard(props: PlaceCardProps) {
           )}
 
           {!expanded && place.memo && <div className="cb-place-memo-preview">📝 {place.memo}</div>}
-          {!expanded && (place.cost ?? 0) > 0 && <div className="cb-place-memo-preview">💰 {formatWon(place.cost ?? 0)}</div>}
         </div>
 
         {!isSelectMode && (
@@ -220,12 +220,12 @@ export default function PlaceCard(props: PlaceCardProps) {
                 </select>
               )}
               <button className={`cb-link-chip ${expanded ? 'active' : ''}`} onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
-                {expanded ? '접기 ▲' : '메모·비용·추억 ▼'}
+                {expanded ? '접기 ▲' : '메모·추억 ▼'}
               </button>
               {(props.onMoveUp || props.onMoveDown) && (
                 <span className="cb-move-btns">
-                  <button type="button" onClick={() => props.onMoveUp?.()} disabled={!props.onMoveUp} aria-label="위로 옮기기">▲</button>
-                  <button type="button" onClick={() => props.onMoveDown?.()} disabled={!props.onMoveDown} aria-label="아래로 옮기기">▼</button>
+                  <button type="button" onClick={() => props.onMoveUp?.()} disabled={!props.onMoveUp} aria-label="순서 위로" title="순서 위로">▲</button>
+                  <button type="button" onClick={() => props.onMoveDown?.()} disabled={!props.onMoveDown} aria-label="순서 아래로" title="순서 아래로">▼</button>
                 </span>
               )}
             </div>
@@ -247,18 +247,6 @@ export default function PlaceCard(props: PlaceCardProps) {
                   placeholder="예) 창가 자리 예약, 시그니처 메뉴 꼭 먹기"
                   onChange={(e) => setMemo(e.target.value)}
                   onBlur={() => { if (memo !== (place.memo || '')) props.onUpdate({ memo }); }}
-                />
-              </label>
-              <label className="cb-field">
-                <span className="cb-field-label">💰 예상 비용 (원)</span>
-                <input
-                  className="cb-input"
-                  inputMode="numeric"
-                  value={cost ? Number(cost.replace(/[^\d]/g, '') || 0).toLocaleString('ko-KR') : ''}
-                  placeholder="예) 50,000"
-                  onChange={(e) => setCost(e.target.value.replace(/[^\d]/g, ''))}
-                  onBlur={saveCost}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                 />
               </label>
               <div className="cb-detail-actions">
