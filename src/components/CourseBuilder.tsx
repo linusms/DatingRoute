@@ -21,7 +21,7 @@ import { dayRows, isStop, mainStops, mainStopsByDay, memoOf, whereIs } from '@/l
 import { daysToShow, insertCopyAt, moveRowTo, positionInDay, removeStop, removeStorageEntries, resetDaysTo, withDayOrder, withReturnStop } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
-import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
+import { computeDayTimeline, dateOfDay, dayLabel, todayDayNumber, type TimelineEntry } from '@/lib/timeline';
 import type { MenuItem } from './course/OverflowMenu';
 import DateSchedulePicker from './DateSchedulePicker';
 import CourseHeader from './course/CourseHeader';
@@ -103,13 +103,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const isMultiDay = dayCount > 1;
   const todayDay = todayDayNumber(schedule);
 
-  const getDayLabel = (day: number) => {
-    if (day === 0) return '보관함';
-    const iso = dateOfDay(schedule, day);
-    if (!iso) return `Day ${day}`;
-    const d = new Date(`${iso}T00:00:00`);
-    return `Day ${day} (${d.getMonth() + 1}/${d.getDate()} ${WEEKDAYS_KO[d.getDay()]})`;
-  };
+  const getDayLabel = (day: number) => dayLabel(schedule, day);
 
   /* ─────────── Derived data ─────────── */
 

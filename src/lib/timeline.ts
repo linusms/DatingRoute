@@ -101,6 +101,15 @@ export function dateOfDay(schedule: DateSchedule | null, day: number): string | 
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** "Day 2 (12/10 목)", or "Day 2" without dates; day 0 is 보관함. */
+export function dayLabel(schedule: DateSchedule | null, day: number): string {
+  if (day === 0) return '보관함';
+  const iso = dateOfDay(schedule, day);
+  if (!iso) return `Day ${day}`;
+  const d = new Date(`${iso}T00:00:00`);
+  return `Day ${day} (${d.getMonth() + 1}/${d.getDate()} ${WEEKDAYS_KO[d.getDay()]})`;
+}
+
 export function todayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

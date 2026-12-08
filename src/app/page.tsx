@@ -10,12 +10,15 @@ import ReviewPanel, { type ReviewMode } from '@/components/ReviewPanel';
 import DashboardScreen from '@/components/DashboardScreen';
 import AuthScreen from '@/components/AuthScreen';
 import MembersPanel from '@/components/course/MembersPanel';
+import AddTargetBar from '@/components/AddTargetBar';
 import { TRANSIT_MODES, type LngLatPath, type Place, type TransitMode } from '@/lib/types';
 import { useCourseSession } from '@/hooks/useCourseSession';
 import { useResizable } from '@/hooks/useResizable';
 import { useDirections } from '@/hooks/useDirections';
 import { useConnections } from '@/hooks/useConnections';
 import { isMainStop, mainStopsByDay } from '@/lib/places';
+import { scheduleDayCount } from '@/lib/schedule';
+import { dayLabel } from '@/lib/timeline';
 
 const TRANSIT_MODE_KEY = 'datingroute:transitMode';
 
@@ -37,6 +40,12 @@ export default function HomePage() {
   });
   const [mapFocus, setMapFocus] = useState<{ path: LngLatPath; key: number } | null>(null);
   const [activeDayTab, setActiveDayTab] = useState<'all' | number>('all');
+  /** Where search and AI results go: 0 = 보관함, N = Day N (follows the course tab's day tab) */
+  const [addTarget, setAddTarget] = useState(0);
+  const selectDayTab = useCallback((tab: 'all' | number) => {
+    setActiveDayTab(tab);
+    if (typeof tab === 'number') setAddTarget(tab);
+  }, []);
 
   const [highlightPlace, setHighlightPlace] = useState<Place | null>(null);
   const [reviewPlace, setReviewPlace] = useState<{ name: string; mode: ReviewMode } | null>(null);
@@ -124,9 +133,14 @@ export default function HomePage() {
     setMapFocus({ path, key: Date.now() });
   }, []);
 
-  const handleAddPlace = useCallback((place: Place & { day?: number }) => {
-    addPlaces([place]);
-  }, [addPlaces]);
+  // A shorter schedule pulls the target back to its last day (there is always a Day 1)
+  const targetDayCount = Math.max(1, scheduleDayCount(schedule));
+  const addTargetDay = Math.min(addTarget, targetDayCount);
+  const getDayLabel = useCallback((day: number) => dayLabel(schedule, day), [schedule]);
+
+  const handleAddPlace = useCallback((place: Place) => {
+    addPlaces([place], { day: addTargetDay });
+  }, [addPlaces, addTargetDay]);
 
   const copyText = useCallback(async (text: string, message: string) => {
     try {
@@ -237,16 +251,20 @@ export default function HomePage() {
 
           <div className="sidebar-content" style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: activeTab === 'search' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <AddTargetBar target={addTargetDay} dayCount={targetDayCount} getDayLabel={getDayLabel} onChange={setAddTarget} />
               <SearchPanel
                 coursePlaces={coursePlaces}
+                addTarget={addTargetDay}
                 onAddPlace={handleAddPlace}
                 onShowReview={showReview}
                 onHighlightPlace={setHighlightPlace}
               />
             </div>
             <div style={{ display: activeTab === 'ai' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <AddTargetBar target={addTargetDay} dayCount={targetDayCount} getDayLabel={getDayLabel} onChange={setAddTarget} />
               <AIRecommendPanel
                 coursePlaces={coursePlaces}
+                addTarget={addTargetDay}
                 schedule={schedule}
                 onScheduleChange={session.handleScheduleChange}
                 onAddPlace={handleAddPlace}
@@ -254,7 +272,7 @@ export default function HomePage() {
                 onShowReview={showReview}
                 onHighlightPlace={setHighlightPlace}
                 onRadiusCircleChange={setAiRadiusCircle}
-                onOpenDay={(day) => { setActiveTab('route'); setActiveDayTab(day); }}
+                onOpenDay={(day) => { setActiveTab('route'); selectDayTab(day); }}
                 roomId={sessionId}
               />
             </div>
@@ -288,7 +306,7 @@ export default function HomePage() {
                 courseDescription={courseDescription}
                 onUpdateCourseName={session.handleUpdateCourseName}
                 activeDayTab={activeDayTab}
-                setActiveDayTab={setActiveDayTab}
+                setActiveDayTab={selectDayTab}
                 showStoragePins={showStoragePins}
                 setShowStoragePins={setShowStoragePins}
                 onShowToast={showToastMsg}

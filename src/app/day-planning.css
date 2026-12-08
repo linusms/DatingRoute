@@ -323,3 +323,34 @@
 }
 .dp-add-status + .dp-add-put { margin-left: 4px; }
 .dp-add-empty { font-size: 12px; color: var(--color-text-tertiary); padding: 2px 4px; }
+
+/* ─────────── "담을 곳" bar (search and AI tabs) ─────────── */
+.dp-target-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  font-size: 13px;
+}
+.dp-target-bar-label { font-weight: 700; color: var(--color-text-secondary); white-space: nowrap; }
+.dp-target-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dp-target { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dp-target-note { font-size: 11px; color: var(--color-text-tertiary); white-space: nowrap; }
+.dp-target-btn { white-space: nowrap; }
+.dp-target-done { font-size: 12px; font-weight: 600; color: var(--color-success); white-space: nowrap; }

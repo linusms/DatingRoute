@@ -5,13 +5,15 @@ import type { Place, CoursePlace } from '@/lib/types';
 import { stripHtml, katechToWgs84 } from '@/lib/utils';
 import type { ReviewMode } from './ReviewPanel';
 import PlaceLinks from './PlaceLinks';
-import { whereIs } from '@/lib/places';
+import AddToTargetButton from './AddToTargetButton';
 
 interface SearchPanelProps {
   coursePlaces?: CoursePlace[];
   onAddPlace: (place: Place) => void;
   onShowReview: (placeName: string, mode?: ReviewMode) => void;
   onHighlightPlace?: (place: Place | null) => void;
+  /** Where results go: 0 = 보관함, N = Day N */
+  addTarget: number;
 }
 
 export default function SearchPanel({
@@ -19,6 +21,7 @@ export default function SearchPanel({
   onAddPlace,
   onShowReview,
   onHighlightPlace,
+  addTarget,
 }: SearchPanelProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Place[]>([]);
@@ -220,18 +223,7 @@ export default function SearchPanel({
                     onShowReview={() => onShowReview(stripHtml(place.title), 'reviews')}
                     onShowSummary={() => onShowReview(stripHtml(place.title), 'summary')}
                   />
-                  {(() => {
-                    const isAlreadyAdded = whereIs(coursePlaces, place).inStorage;
-                    return (
-                      <button
-                        className="btn btn-primary search-add-btn"
-                        onClick={() => !isAlreadyAdded && onAddPlace(place)}
-                        disabled={isAlreadyAdded}
-                      >
-                        {isAlreadyAdded ? '담음' : '+ 담기'}
-                      </button>
-                    );
-                  })()}
+                  <AddToTargetButton place={place} target={addTarget} places={coursePlaces} onAdd={() => onAddPlace(place)} />
                 </div>
             </div>
             </div>
