@@ -18,7 +18,7 @@ import { stripHtml } from '@/lib/utils';
 import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
 import { mainStopNumbers, optimizeDayStops, planBDetours, repeatTags, stopTimeLabel, type PlanBDetour, type RepeatTag } from '@/lib/dayPlan';
 import { dayRows, isMainStop, isStop, mainStops, mainStopsByDay, memoOf, whereIs } from '@/lib/places';
-import { removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
+import { daysToShow, insertCopyAt, moveRowTo, positionInDay, removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
@@ -32,6 +32,7 @@ import DayOfBanner from './course/DayOfBanner';
 import DayStartSelect from './course/DayStartSelect';
 import LegConnector from './course/LegConnector';
 import PlaceCard, { type PlaceCardVariant } from './course/PlaceCard';
+import MoveSheet, { type MoveSheetMode } from './course/MoveSheet';
 import ExportSection from './course/ExportSection';
 import SimilarPlacesModal from './course/SimilarPlacesModal';
 import StoragePicker from './course/StoragePicker';
@@ -83,6 +84,8 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lovedOnly, setLovedOnly] = useState(false);
   const [similarFor, setSimilarFor] = useState<CoursePlace | null>(null);
+  /** The open move sheet: which place, and whether it moves, repeats or comes in from 보관함 */
+  const [sheet, setSheet] = useState<{ mode: MoveSheetMode; place: CoursePlace } | null>(null);
   /** The card just moved, briefly highlighted so it is easy to follow */
   const [movedId, setMovedId] = useState<string | null>(null);
 
@@ -191,14 +194,19 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   /**
    * Editing stays open while a route is shown. An edit that changes a day's stops resets the
-   * route (useCourseSession.applyPlaces), so say why the lines disappeared.
+   * route (useCourseSession.applyPlaces), so say why the lines disappeared. `message` names what
+   * the edit did, worked out from the edited list.
    */
-  const applyEdit = (edit: (list: CoursePlace[], addedBy: string) => CoursePlace[]) => {
+  const applyEdit = (
+    edit: (list: CoursePlace[], addedBy: string) => CoursePlace[],
+    message?: (next: CoursePlace[]) => string
+  ) => {
     props.onEditPlaces((list, addedBy) => {
       const next = edit(list, addedBy);
-      if (isRouteCreated && next !== list && routeKey(next) !== routeKey(list)) {
-        onShowToast('코스가 바뀌어 경로가 초기화됐어요. ‘경로 생성’을 다시 눌러주세요');
-      }
+      const reset = isRouteCreated && next !== list && routeKey(next) !== routeKey(list);
+      const text = next !== list ? message?.(next) : undefined;
+      if (text) onShowToast(reset ? `${text}. ‘경로 생성’을 다시 눌러주세요` : text);
+      else if (reset) onShowToast('코스가 바뀌어 경로가 초기화됐어요. ‘경로 생성’을 다시 눌러주세요');
       return next;
     });
   };
@@ -210,6 +218,25 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   /** Takes a stop off its day (보관함 keeps the place) */
   const removeFromDay = (id: string) => applyEdit((list) => removeStop(list, id));
+
+  /** A slot picked in the move sheet: move the row there, or put a new stop there */
+  const pickSlot = (day: number, beforeId: string | null) => {
+    if (!sheet) return;
+    const { mode, place } = sheet;
+    setSheet(null);
+    if (mode === 'move') {
+      applyEdit((list) => moveRowTo(list, place.id, day, beforeId), (next) => `Day ${day}의 ${positionInDay(next, place.id)}번째로 옮겼어요`);
+      setMovedId(place.id);
+      return;
+    }
+    const created: { id?: string } = {};
+    applyEdit((list, addedBy) => {
+      const { next, stop } = insertCopyAt(list, place, day, beforeId, addedBy);
+      created.id = stop.id;
+      return next;
+    }, (next) => `Day ${day}의 ${positionInDay(next, created.id ?? '')}번째에 넣었어요`);
+    if (created.id) setMovedId(created.id);
+  };
 
   const optimizeDay = () => {
     if (typeof activeDayTab !== 'number' || activeDayTab === 0) return;
@@ -266,16 +293,22 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const isStorageTab = activeDayTab === 0;
   const scopeLabel = activeDayTab === 'all' ? '전체' : `Day ${activeDayTab}`;
 
-  /** The ⋯ menu of one card (spec §9.2; the move sheet items come with it) */
+  /** The ⋯ menu of one card (spec §9.2) */
   const cardMenu = (place: CoursePlace, variant: PlaceCardVariant): MenuItem[] => {
     const similar: MenuItem = { key: 'similar', label: '비슷한 곳으로 바꾸기', onSelect: () => setSimilarFor(place) };
     if (variant === 'storage') {
-      return [similar, { key: 'delete', label: '삭제', danger: true, onSelect: () => deleteStorage(place) }];
+      return [
+        { key: 'insert', label: '일정에 넣기', onSelect: () => setSheet({ mode: 'insert', place }) },
+        similar,
+        { key: 'delete', label: '삭제', danger: true, onSelect: () => deleteStorage(place) },
+      ];
     }
     return [
+      { key: 'move', label: '옮기기', onSelect: () => setSheet({ mode: 'move', place }) },
       variant === 'stop'
         ? { key: 'planB', label: '플랜B로', onSelect: () => setPlanB(place.id, true) }
         : { key: 'main', label: '확정으로', onSelect: () => setPlanB(place.id, false) },
+      { key: 'copy', label: '한 번 더 넣기', onSelect: () => setSheet({ mode: 'copy', place }) },
       similar,
       { key: 'remove', label: '일정에서 빼기', onSelect: () => removeFromDay(place.id) },
     ];
@@ -485,6 +518,20 @@ export default function CourseBuilder(props: CourseBuilderProps) {
             onShowToast={onShowToast}
           />
         </>
+      )}
+
+      {sheet && (
+        <MoveSheet
+          mode={sheet.mode}
+          place={sheet.place}
+          places={places}
+          days={daysToShow(places, dayCount)}
+          getDayLabel={getDayLabel}
+          currentDay={(sheet.place.day ?? 0) > 0 ? sheet.place.day ?? null : typeof activeDayTab === 'number' && activeDayTab > 0 ? activeDayTab : null}
+          onPick={pickSlot}
+          onRemove={() => { removeFromDay(sheet.place.id); setSheet(null); }}
+          onClose={() => setSheet(null)}
+        />
       )}
 
       {similarFor && (
