@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getSharedCourse } from '@/lib/db';
-import { computeDayTimeline, dateOfDay, formatClock, WEEKDAYS_KO } from '@/lib/timeline';
+import { computeDayTimeline, dateOfDay, WEEKDAYS_KO } from '@/lib/timeline';
 import { naverSearchUrl } from '@/lib/links';
 import NaverRouteLink from '@/components/NaverRouteLink';
 import { FACILITY_ICONS, type CoursePlace } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
 import { isMainStop, isPlanB, isStop } from '@/lib/places';
-import { planBDetours } from '@/lib/dayPlan';
+import { planBDetours, stopTimeLabel } from '@/lib/dayPlan';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,7 +105,7 @@ export default async function SharedCoursePage({ params }: PageProps) {
                             <a href={naverSearchUrl(place.title)} target="_blank" rel="noreferrer" className="share-page-place-name">
                               {FACILITY_ICONS[parseCategoryToFacility(place.category)]} {stripHtml(place.title)}
                             </a>
-                            {t && <span className="share-page-time">{formatClock(t.arrival)}–{formatClock(t.departure)}</span>}
+                            {t && <span className="share-page-time">{stopTimeLabel(t, i === 0, i === list.length - 1)}</span>}
                           </div>
                           <div className="share-page-addr">{place.roadAddress || place.address}</div>
                           {place.category && <div className="share-page-cat">{place.category}</div>}
