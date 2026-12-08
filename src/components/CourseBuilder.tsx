@@ -14,7 +14,11 @@ import type {
 } from '@/lib/types';
 import type { NewPlaceInput } from '@/hooks/useCourseSession';
 import type { ReviewMode } from './ReviewPanel';
-import { autoDistributePlaces, optimizeRouteTSP, stripHtml } from '@/lib/utils';
+import { stripHtml } from '@/lib/utils';
+import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
+import { optimizeDayStops } from '@/lib/dayPlan';
+import { dayRows, mainStops } from '@/lib/places';
+import { withDayOrder } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
@@ -249,9 +253,8 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   const optimizeDay = () => {
     if (typeof activeDayTab !== 'number' || activeDayTab === 0) return;
-    const current = places.filter((p) => p.day === activeDayTab);
-    if (current.length <= 2) return;
-    onApplyPlaces([...places.filter((p) => p.day !== activeDayTab), ...optimizeRouteTSP(current, 0)]);
+    if (mainStops(places, activeDayTab).length < 3) return;
+    onApplyPlaces(withDayOrder(places, activeDayTab, optimizeDayStops(dayRows(places, activeDayTab))));
     onShowToast(isRouteCreated ? '가까운 순서로 정리했어요. ‘경로 생성’을 다시 눌러주세요' : '가까운 순서로 동선을 정리했어요');
   };
 
@@ -291,9 +294,9 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   };
 
   const menuItems = [
-    ...(typeof activeDayTab === 'number' && activeDayTab > 0 && filteredPlaces.length > 2
+    ...(typeof activeDayTab === 'number' && activeDayTab > 0 && mainStops(places, activeDayTab).length >= 3
       ? [{ key: 'optimize', label: '🪄 동선 최적화', onSelect: optimizeDay }] : []),
-    ...((activeDayTab === 'all' || activeDayTab === 0) && isMultiDay && places.some((p) => (p.day ?? 0) === 0)
+    ...((activeDayTab === 'all' || activeDayTab === 0) && isMultiDay && hasUndistributed(places)
       ? [{ key: 'distribute', label: '🤖 날짜별 자동 분배', onSelect: autoDistribute }] : []),
     ...(activeDayTab !== 0 && filteredPlaces.length > 0
       ? [{ key: 'reset', label: '🗑️ 보관함으로 되돌리기', danger: true, onSelect: resetDays }] : []),

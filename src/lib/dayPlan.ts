@@ -1,5 +1,5 @@
 import type { CoursePlace, TransitMode } from './types';
-import { estimateTravelMs, formatDuration, placeDistanceMeters } from './utils';
+import { estimateTravelMs, formatDuration, optimizeRouteTSP, placeDistanceMeters } from './utils';
 import { formatClock, roundUp5, stayMinutesOf, type TimelineEntry } from './timeline';
 import { hasCoords, isMainStop, isPlanB, samePlace } from './places';
 
@@ -117,4 +117,38 @@ export function stopTimeLabel(entry: TimelineEntry, isFirst: boolean, isLast: bo
 
 export function detourLabel(minutes: number): string {
   return `들르면 +${formatDuration(minutes * 60000)}`;
+}
+
+/**
+ * "🪄 동선 최적화" for one day: main stops in nearest-neighbour order from the first stop; a
+ * last stop back at the first place (복귀) stays last. Each 플랜B goes right after the main stop
+ * nearest to it (before it when that is the 복귀 stop), keeping their original order.
+ * Two or fewer main stops: unchanged.
+ */
+export function optimizeDayStops(rows: CoursePlace[]): CoursePlace[] {
+  const mains = rows.filter(isMainStop);
+  if (mains.length <= 2) return rows;
+  const first = mains[0];
+  const last = mains[mains.length - 1];
+  const returnStop = samePlace(last, first) ? last : null;
+  const middle = mains.slice(1, returnStop ? -1 : undefined);
+  const route = [...optimizeRouteTSP([first, ...middle], 0), ...(returnStop ? [returnStop] : [])];
+
+  const result = [...route];
+  for (const planB of rows.filter(isPlanB)) {
+    let anchor = route[0];
+    let nearest = Infinity;
+    for (const stop of route) {
+      const distance = hasCoords(stop) && hasCoords(planB) ? placeDistanceMeters(stop, planB) : Infinity;
+      if (distance < nearest) { nearest = distance; anchor = stop; }
+    }
+    if (anchor === returnStop) {
+      result.splice(result.indexOf(returnStop), 0, planB);
+      continue;
+    }
+    let index = result.indexOf(anchor) + 1;
+    while (index < result.length && isPlanB(result[index])) index += 1;
+    result.splice(index, 0, planB);
+  }
+  return result;
 }

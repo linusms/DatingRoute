@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { at, row } from '@/test/fixtures';
-import { dayPins, detourLabel, mainStopNumbers, planBDetours, repeatTags, returnTarget, stopTimeLabel } from './dayPlan';
+import { dayPins, detourLabel, mainStopNumbers, optimizeDayStops, planBDetours, repeatTags, returnTarget, stopTimeLabel } from './dayPlan';
 
 const P = row('p', 'P', 1, { ...at(127, 37.5), stayMinutes: 60 });
 const N = row('n', 'N', 1, { ...at(127, 37.509), stayMinutes: 60 });
@@ -62,5 +62,27 @@ describe('pins and labels', () => {
   it('detourLabel', () => {
     expect(detourLabel(25)).toBe('들르면 +25분');
     expect(detourLabel(100)).toBe('들르면 +1시간 40분');
+  });
+});
+
+describe('optimizeDayStops', () => {
+  const H1 = row('h1', 'H', 1, at(127, 37.5));
+  const H2 = row('h2', 'H', 1, at(127, 37.5));
+  const near = row('n', 'Near', 1, at(127, 37.501));
+  const far = row('f', 'Far', 1, at(127, 37.52));
+
+  it('keeps first and return stops fixed', () => {
+    expect(optimizeDayStops([H1, far, near, H2]).map((p) => p.id)).toEqual(['h1', 'n', 'f', 'h2']);
+  });
+
+  it('reinserts Plan B after its nearest main stop, keeping their order', () => {
+    const b1 = row('b1', 'B1', 1, { ...at(127, 37.5201), isHold: true });
+    const b2 = row('b2', 'B2', 1, { ...at(127, 37.5202), isHold: true });
+    expect(optimizeDayStops([H1, b1, far, b2, near, H2]).map((p) => p.id)).toEqual(['h1', 'n', 'f', 'b1', 'b2', 'h2']);
+  });
+
+  it('leaves two or fewer main stops alone', () => {
+    const rows = [far, row('b', 'B', 1, { isHold: true }), near];
+    expect(optimizeDayStops(rows)).toBe(rows);
   });
 });
