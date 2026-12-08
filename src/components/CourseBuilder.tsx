@@ -33,6 +33,7 @@ import DayStartSelect from './course/DayStartSelect';
 import LegConnector from './course/LegConnector';
 import PlaceCard, { type PlaceCardVariant } from './course/PlaceCard';
 import MoveSheet, { type MoveSheetMode } from './course/MoveSheet';
+import OrderEditList from './course/OrderEditList';
 import ExportSection from './course/ExportSection';
 import SimilarPlacesModal from './course/SimilarPlacesModal';
 import StoragePicker from './course/StoragePicker';
@@ -86,6 +87,8 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const [similarFor, setSimilarFor] = useState<CoursePlace | null>(null);
   /** The open move sheet: which place, and whether it moves, repeats or comes in from 보관함 */
   const [sheet, setSheet] = useState<{ mode: MoveSheetMode; place: CoursePlace } | null>(null);
+  /** 순서 편집 is on for this tab (switching tabs ends it) */
+  const [orderEditTab, setOrderEditTab] = useState<'all' | number | null>(null);
   /** The card just moved, briefly highlighted so it is easy to follow */
   const [movedId, setMovedId] = useState<string | null>(null);
 
@@ -292,6 +295,10 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   const isStorageTab = activeDayTab === 0;
   const scopeLabel = activeDayTab === 'all' ? '전체' : `Day ${activeDayTab}`;
+  const shownDays = daysToShow(places, dayCount);
+  /** 순서 편집 needs two stops in the tab (플랜B counts: it can be moved too) */
+  const canEditOrder = !isStorageTab && filteredPlaces.length >= 2;
+  const isEditingOrder = canEditOrder && orderEditTab === activeDayTab;
 
   /** The ⋯ menu of one card (spec §9.2) */
   const cardMenu = (place: CoursePlace, variant: PlaceCardVariant): MenuItem[] => {
@@ -448,6 +455,29 @@ export default function CourseBuilder(props: CourseBuilderProps) {
             <div className="cb-muted cb-center cb-pad">이 날에 담긴 장소가 없어요. 아래에서 보관함 장소를 추가해보세요.</div>
           )}
 
+          {canEditOrder && (
+            <div className="dp-list-toolbar">
+              <button
+                type="button"
+                className={`cb-chip-btn ${isEditingOrder ? 'on' : ''}`}
+                onClick={() => setOrderEditTab(isEditingOrder ? null : activeDayTab)}
+              >
+                {isEditingOrder ? '완료' : '순서 편집'}
+              </button>
+            </div>
+          )}
+
+          {isEditingOrder ? (
+            <OrderEditList
+              places={places}
+              scope={activeDayTab}
+              days={shownDays}
+              showDayHeaders={activeDayTab === 'all' && shownDays.length > 1}
+              getDayLabel={getDayLabel}
+              onEdit={(edit) => applyEdit((list) => edit(list))}
+              onOpenSheet={(row) => setSheet({ mode: 'move', place: row })}
+            />
+          ) : (
           <div className="cb-place-list">
             {(() => {
               const seenDays = new Set<number>();
@@ -495,6 +525,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
               });
             })()}
           </div>
+          )}
 
           {typeof activeDayTab === 'number' && activeDayTab > 0 && (
             <StoragePicker
@@ -525,7 +556,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
           mode={sheet.mode}
           place={sheet.place}
           places={places}
-          days={daysToShow(places, dayCount)}
+          days={shownDays}
           getDayLabel={getDayLabel}
           currentDay={(sheet.place.day ?? 0) > 0 ? sheet.place.day ?? null : typeof activeDayTab === 'number' && activeDayTab > 0 ? activeDayTab : null}
           onPick={pickSlot}
