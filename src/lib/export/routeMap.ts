@@ -18,7 +18,10 @@ const MIN_LEVEL = 3;
 export interface MapPin {
   lng: number;
   lat: number;
+  /** "1", "1·3" (merged repeat → a pill), or "B" */
   label: string;
+  /** 플랜B: a smaller hollow pin with a dashed border */
+  planB?: boolean;
 }
 
 function project(lng: number, lat: number, level: number): [number, number] {
@@ -77,16 +80,19 @@ export async function renderDayMap(options: {
   day: number;
   pins: MapPin[];
   lines: RouteLine[];
+  /** Main stops in order: the dashed line drawn when there is no route */
+  stopPath?: LngLatPath;
   width: number;
   height: number;
   theme: ExportTheme;
 }): Promise<string> {
   const { day, pins, theme, width, height } = options;
   const dayColor = themeDayColor(theme, day);
-  // Before a route is computed: straight dashed lines between the stops
+  // Before a route is computed: straight dashed lines through the main stops
+  const fallback = options.stopPath ?? pins.filter((p) => !p.planB).map((p) => [p.lng, p.lat] as [number, number]);
   const lines: RouteLine[] = options.lines.length > 0
     ? options.lines
-    : pins.length > 1 ? [{ day, kind: 'estimate', path: pins.map((p) => [p.lng, p.lat] as [number, number]) }] : [];
+    : fallback.length > 1 ? [{ day, kind: 'estimate', path: fallback }] : [];
 
   const points: LngLatPath = [...pins.map((p) => [p.lng, p.lat] as [number, number]), ...lines.flatMap((l) => l.path)];
   const { level, center } = fitView(points.length > 0 ? points : [[126.978, 37.5665]], width, height, 44);
@@ -140,27 +146,62 @@ export async function renderDayMap(options: {
     }
   }
 
-  // Numbered pins on top
+  // Pins on top: 플랜B first (underneath), then numbered main stops; merged labels become pills
   const radius = 14 * SCALE;
   const textColor = readableTextOn(dayColor);
-  for (const pin of pins) {
+  const pillPath = (x: number, y: number, w: number, h: number) => {
+    const r = h / 2;
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2 + r, y - r);
+    ctx.lineTo(x + w / 2 - r, y - r);
+    ctx.arc(x + w / 2 - r, y, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(x - w / 2 + r, y + r);
+    ctx.arc(x - w / 2 + r, y, r, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.closePath();
+  };
+  const pinOrder = [...pins].sort((a, b) => Number(!a.planB) - Number(!b.planB));
+  for (const pin of pinOrder) {
     const [x, y] = toCanvas([pin.lng, pin.lat]);
+    if (pin.planB) {
+      const r = 11 * SCALE;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
+      ctx.shadowBlur = 4 * SCALE;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = theme.card;
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.lineWidth = 2 * SCALE;
+      ctx.setLineDash([4 * SCALE, 3 * SCALE]);
+      ctx.strokeStyle = dayColor;
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = dayColor;
+      ctx.font = `800 ${12 * SCALE}px ${theme.fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pin.label, x, y + SCALE);
+      continue;
+    }
+    ctx.font = `800 ${15 * SCALE}px ${theme.fontFamily}`;
+    const w = Math.max(radius * 2, ctx.measureText(pin.label).width + 16 * SCALE);
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
     ctx.shadowBlur = 6 * SCALE;
     ctx.shadowOffsetY = 2 * SCALE;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    pillPath(x, y, w, radius * 2);
     ctx.fillStyle = dayColor;
     ctx.fill();
     ctx.restore();
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    pillPath(x, y, w, radius * 2);
     ctx.lineWidth = 3 * SCALE;
     ctx.strokeStyle = theme.card;
     ctx.stroke();
     ctx.fillStyle = textColor;
-    ctx.font = `800 ${15 * SCALE}px ${theme.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(pin.label, x, y + SCALE);

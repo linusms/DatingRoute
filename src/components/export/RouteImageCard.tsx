@@ -5,7 +5,8 @@ import { TRANSIT_MODE_ICONS, TRANSIT_MODE_LABELS, type TransitMode } from '@/lib
 import { formatDistance, formatDuration } from '@/lib/utils';
 import { formatClock, formatWon } from '@/lib/timeline';
 import { dayColorVar } from '@/lib/theme';
-import type { CourseExportModel, ExportStop } from '@/lib/export/model';
+import { detourLabel } from '@/lib/dayPlan';
+import type { CourseExportModel, ExportPlanB, ExportStop } from '@/lib/export/model';
 import { LineChip } from '../course/LegConnector';
 
 interface RouteImageCardProps {
@@ -41,6 +42,24 @@ function LegLine({ next, mode }: { next: NonNullable<ExportStop['next']>; mode: 
     <span>
       {walking ? '🚶 도보' : '🚗 자동차'} {formatDuration(leg.duration)} <span className="rx-muted">· {formatDistance(leg.distance)}</span>
     </span>
+  );
+}
+
+/** "10:00 도착 · 60분", or one time for a stop with no stay ("10:00 출발") */
+function stopTime(stop: ExportStop, isFirst: boolean, isLast: boolean): string {
+  if (stop.stay > 0) return `${formatClock(stop.arrival)} 도착 · ${stop.stay}분`;
+  const word = isFirst && !isLast ? '출발' : isLast && !isFirst ? '도착' : '들르기';
+  return `${formatClock(stop.arrival)} ${word}`;
+}
+
+/** A 플랜B line under the stop it hangs off: "B · 디뮤지엄 · 들르면 +1시간 40분" */
+function PlanBLine({ planB }: { planB: ExportPlanB }) {
+  return (
+    <div className="rx-planb">
+      <span className="rx-planb-badge">B</span>
+      <span className="rx-planb-title">{planB.title}</span>
+      {planB.extraMinutes !== null && <span className="rx-muted">· {detourLabel(planB.extraMinutes)}</span>}
+    </div>
   );
 }
 
@@ -84,7 +103,12 @@ const RouteImageCard = forwardRef<HTMLDivElement, RouteImageCardProps>(function 
             <img className="rx-map" src={maps[day.day]} alt={`${day.label} 경로 지도`} />
           )}
           <ol className="rx-stops">
-            {day.stops.map((stop) => (
+            {day.planB.some((b) => b.afterNumber === 0) && (
+              <li>
+                {day.planB.filter((b) => b.afterNumber === 0).map((b) => <PlanBLine key={b.place.id} planB={b} />)}
+              </li>
+            )}
+            {day.stops.map((stop, i) => (
               <li key={stop.place.id}>
                 <div className="rx-stop">
                   <span className="rx-num">{stop.number}</span>
@@ -92,12 +116,11 @@ const RouteImageCard = forwardRef<HTMLDivElement, RouteImageCardProps>(function 
                     <div className="rx-stop-title">
                       {stop.title}
                       <span className="rx-cat">{stop.facilityIcon} {stop.facilityLabel}</span>
+                      {stop.repeatTag && <span className="rx-cat">↩ {stop.repeatTag}</span>}
                     </div>
-                    <div className="rx-stop-time">
-                      {formatClock(stop.arrival)} 도착 · {stop.stay}분
-                    </div>
+                    <div className="rx-stop-time">{stopTime(stop, i === 0, i === day.stops.length - 1)}</div>
                     <div className="rx-stop-addr">{stop.place.roadAddress || stop.place.address}</div>
-                    {stop.place.memo && <div className="rx-stop-memo">📝 {stop.place.memo}</div>}
+                    {stop.memo && <div className="rx-stop-memo">📝 {stop.memo}</div>}
                   </div>
                 </div>
                 {stop.next && (
@@ -105,8 +128,14 @@ const RouteImageCard = forwardRef<HTMLDivElement, RouteImageCardProps>(function 
                     <LegLine next={stop.next} mode={model.mode} />
                   </div>
                 )}
+                {day.planB.filter((b) => b.afterNumber === stop.number).map((b) => <PlanBLine key={b.place.id} planB={b} />)}
               </li>
             ))}
+            {day.planB.some((b) => b.afterNumber === null) && (
+              <li>
+                {day.planB.filter((b) => b.afterNumber === null).map((b) => <PlanBLine key={b.place.id} planB={b} />)}
+              </li>
+            )}
           </ol>
         </section>
       ))}
