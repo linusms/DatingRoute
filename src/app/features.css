@@ -576,7 +576,6 @@
   outline: none;
   cursor: pointer;
 }
-.cb-place-hours { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--color-text-tertiary); }
 .cb-place-memo-preview { font-size: 12px; color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-place-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
 .cb-link-chip {

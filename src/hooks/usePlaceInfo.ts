@@ -27,7 +27,7 @@ function loadPlaceInfo(title: string, mapx: number, mapy: number): Promise<Place
   return promise;
 }
 
-/** Opening hours / closed days from TourAPI, fetched once per place and shared across cards. */
+/** Opening hours / closed days (TMAP, else TourAPI), fetched once per place and shared across cards. */
 export function usePlaceInfo(title: string, mapx: number, mapy: number, enabled: boolean): PlaceInfo | null {
   const key = keyOf(title, mapx, mapy);
   const [state, setState] = useState<{ key: string; info: PlaceInfo | null }>(() => ({ key, info: cache.get(key) ?? null }));

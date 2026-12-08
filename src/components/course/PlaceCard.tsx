@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FACILITY_ICONS, FACILITY_LABELS, type CoursePlace, type PlaceUpdatableFields, type RoomMember, type TransitMode } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
-import { isLikelyClosed } from '@/lib/hours';
+import { hoursStatus } from '@/lib/hours';
 import { stayMinutesOf } from '@/lib/timeline';
 import { detourLabel, type RepeatTag } from '@/lib/dayPlan';
 import { naverRouteMode } from '@/lib/links';
@@ -109,9 +109,12 @@ export default function PlaceCard(props: PlaceCardProps) {
   const title = stripHtml(place.title);
   const facility = parseCategoryToFacility(place.category);
   const info = usePlaceInfo(title, place.mapx, place.mapy, isStop && (expanded || !!dayDate));
-  const closed = isLikelyClosed(info?.restDate, dayDate);
   const visited = !!place.visitedAt;
-  const hoursStatus = closed ? <span className="dp-hours warn">⚠️ 휴무일일 수 있어요</span> : null;
+  // 플랜B has no arrival time: only a closing day or the day's hours
+  const status = variant === 'stop' ? hoursStatus(info, dayDate, props.arrival, props.departure)
+    : variant === 'planB' ? hoursStatus(info, dayDate)
+    : null;
+  const hoursNote = status ? <span className={`dp-hours ${status.warn ? 'warn' : ''}`}>{status.text}</span> : null;
 
   const onCardClick = (e: MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest(INTERACTIVE)) return;
@@ -166,15 +169,15 @@ export default function PlaceCard(props: PlaceCardProps) {
             <div className={`dp-line2 ${props.overEnd ? 'warn' : ''}`}>
               {props.timeLabel && <span className="dp-time">🕐 {props.timeLabel}</span>}
               <StaySelect place={place} onUpdate={props.onUpdate} />
-              {hoursStatus && <><span className="dp-dot">·</span>{hoursStatus}</>}
+              {hoursNote && <><span className="dp-dot">·</span>{hoursNote}</>}
               {props.overEnd && <span className="cb-warn-text">종료 시간 이후</span>}
             </div>
           )}
-          {variant === 'planB' && (props.detourMinutes != null || hoursStatus) && (
+          {variant === 'planB' && (props.detourMinutes != null || hoursNote) && (
             <div className="dp-line2">
               {props.detourMinutes != null && <span className="dp-detour">{detourLabel(props.detourMinutes)}</span>}
-              {props.detourMinutes != null && hoursStatus && <span className="dp-dot">·</span>}
-              {hoursStatus}
+              {props.detourMinutes != null && hoursNote && <span className="dp-dot">·</span>}
+              {hoursNote}
             </div>
           )}
           {variant === 'storage' && <div className="cb-place-address dp-address">{place.roadAddress || place.address}</div>}
@@ -205,9 +208,13 @@ export default function PlaceCard(props: PlaceCardProps) {
           </PlaceLinks>
 
           {isStop && info?.found && (info.hours || info.restDate) && (
-            <div className="cb-place-hours">
-              {info.hours && <span>영업 {info.hours}</span>}
-              {info.restDate && <span>휴무 {info.restDate}</span>}
+            <div className="dp-hours-detail">
+              <span className="cb-field-label">🕐 영업시간</span>
+              {info.hours && <div className="dp-hours-text">{info.hours}</div>}
+              {info.restDate && <div className="dp-hours-text">휴무 {info.restDate}</div>}
+              <div className="dp-hours-source">
+                {info.source && <>출처 {info.source} · </>}영업시간은 바뀔 수 있어요
+              </div>
             </div>
           )}
 
