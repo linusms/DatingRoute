@@ -161,3 +161,86 @@ export function replaceWith(places: CoursePlace[], id: string, input: NewPlaceIn
   }
   return places.map((p) => (p.id === id ? makeRow(input, 0, addedBy) : p));
 }
+
+/* ─────────── Positions: the move sheet and order editing ─────────── */
+
+/** Moves an existing row to `day`, before `beforeId` or at the end of that day. 플랜B stays 플랜B. */
+export function moveRowTo(places: CoursePlace[], rowId: string, day: number, beforeId: string | null): CoursePlace[] {
+  const target = places.find((p) => p.id === rowId);
+  return target ? placeAt(places, target, day, beforeId) : places;
+}
+
+/** A new confirmed stop copied from `source` at the chosen slot ("한 번 더 넣기", "일정에 넣기"). */
+export function insertCopyAt(
+  places: CoursePlace[],
+  source: CoursePlace,
+  day: number,
+  beforeId: string | null,
+  addedBy?: string
+): { next: CoursePlace[]; stop: CoursePlace } {
+  const stop = makeRow(source, day, addedBy);
+  let next = placeAt(places, stop, day, beforeId);
+  if (!storageEntryOf(next, stop)) next = placeAt(next, makeRow(source, 0, addedBy), 0, null);
+  return { next, stop };
+}
+
+/** Rewrites one day's rows in the given order, in the slots that day already occupies. */
+export function withDayOrder(places: CoursePlace[], day: number, ordered: CoursePlace[]): CoursePlace[] {
+  const queue = [...ordered];
+  return places.map((p) => ((p.day ?? 0) === day ? (queue.shift() ?? p) : p));
+}
+
+/**
+ * The "여기로" slots of one day as the id each slot goes before (null = after the last row).
+ * When the moving row is on this day, the slots right before and after it are dropped:
+ * they would leave it where it is.
+ */
+export function sheetSlots(rows: CoursePlace[], movingId: string | null): (string | null)[] {
+  const slots: (string | null)[] = [...rows.map((r) => r.id), null];
+  const index = movingId ? rows.findIndex((r) => r.id === movingId) : -1;
+  if (index === -1) return slots;
+  return slots.filter((_, k) => k !== index && k !== index + 1);
+}
+
+interface StepOptions {
+  /** The 전체 tab: stepping past the first/last row moves to the previous/next day */
+  crossDays: boolean;
+  lastDay: number;
+}
+
+/** ▲/▼ in order editing. Returns the same array when the row cannot move that way. */
+export function stepRow(places: CoursePlace[], rowId: string, delta: -1 | 1, opts: StepOptions): CoursePlace[] {
+  const target = places.find((p) => p.id === rowId);
+  if (!target || !isStop(target)) return places;
+  const day = target.day as number;
+  const rows = dayRows(places, day);
+  const index = rows.findIndex((p) => p.id === rowId);
+  const swapWith = index + delta;
+  if (swapWith >= 0 && swapWith < rows.length) {
+    const beforeId = delta === -1 ? rows[swapWith].id : (rows[swapWith + 1]?.id ?? null);
+    return placeAt(places, target, day, beforeId);
+  }
+  if (!opts.crossDays) return places;
+  const toDay = day + delta;
+  if (toDay < 1 || toDay > opts.lastDay) return places;
+  if (delta === -1) return placeAt(places, target, toDay, null);
+  return placeAt(places, target, toDay, dayRows(places, toDay)[0]?.id ?? null);
+}
+
+export function canStep(places: CoursePlace[], rowId: string, delta: -1 | 1, opts: StepOptions): boolean {
+  return stepRow(places, rowId, delta, opts) !== places;
+}
+
+/** Day 1 through the schedule's last day, or further when stops sit on later days. */
+export function daysToShow(places: CoursePlace[], dayCount: number): number[] {
+  const maxDay = places.reduce((max, p) => Math.max(max, p.day ?? 0), 0);
+  const count = Math.max(1, dayCount, maxDay);
+  return Array.from({ length: count }, (_, i) => i + 1);
+}
+
+/** Where the row sits among its day's rows, counting from 1 (0 when it is not in the list). */
+export function positionInDay(places: CoursePlace[], rowId: string): number {
+  const target = places.find((p) => p.id === rowId);
+  if (!target) return 0;
+  return dayRows(places, target.day ?? 0).findIndex((p) => p.id === rowId) + 1;
+}

@@ -2,13 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { at, row } from '@/test/fixtures';
 import {
   addPlacesTo,
+  canStep,
+  daysToShow,
+  insertCopyAt,
   makeRow,
+  moveRowTo,
   placeAt,
+  positionInDay,
   removeStop,
   removeStorageEntries,
   replaceWith,
   resetDaysTo,
   setMemo,
+  sheetSlots,
+  stepRow,
+  withDayOrder,
 } from './placeEdits';
 
 describe('making rows', () => {
@@ -85,5 +93,60 @@ describe('placeAt', () => {
     expect(placeAt(list, row('x', 'X'), 1, 'b').map((p) => p.id)).toEqual(['a', 'x', 'b', 'c']);
     expect(placeAt(list, row('x', 'X'), 1, null).map((p) => p.id)).toEqual(['a', 'b', 'x', 'c']);
     expect(placeAt(list, row('x', 'X'), 3, null).map((p) => p.id)).toEqual(['a', 'b', 'c', 'x']);
+  });
+});
+
+describe('moving', () => {
+  const day1 = [row('a', 'A', 1), row('b', 'B', 1), row('c', 'C', 1)];
+
+  it('sheetSlots hides the moving row’s own slots', () => {
+    expect(sheetSlots(day1, 'b')).toEqual(['a', null]);
+    expect(sheetSlots(day1, 'c')).toEqual(['a', 'b']);
+    expect(sheetSlots(day1, 'a')).toEqual(['c', null]);
+    expect(sheetSlots(day1, null)).toEqual(['a', 'b', 'c', null]);
+    expect(sheetSlots([], null)).toEqual([null]);
+  });
+
+  it('moveRowTo keeps Plan B and lands before the target', () => {
+    const list = [...day1, row('p', 'P', 2, { isHold: true }), row('d', 'D', 2)];
+    const next = moveRowTo(list, 'p', 1, 'b');
+    expect(next.filter((x) => x.day === 1).map((x) => x.id)).toEqual(['a', 'p', 'b', 'c']);
+    expect(next.find((x) => x.id === 'p')!.isHold).toBe(true);
+    expect(positionInDay(next, 'p')).toBe(2);
+  });
+
+  it('insertCopyAt makes a new main stop', () => {
+    const source = row('s', 'S', 0, { isHold: true });
+    const { next, stop } = insertCopyAt([source, ...day1], source, 1, null);
+    expect(stop).toMatchObject({ day: 1, isHold: false });
+    expect(next.filter((x) => x.day === 1).at(-1)!.id).toBe(stop.id);
+    expect(next.filter((x) => (x.day ?? 0) === 0)).toHaveLength(1);
+  });
+
+  it('stepRow crosses day borders only in the all tab', () => {
+    const list = [row('a', 'A', 1), row('b', 'B', 2), row('c', 'C', 2)];
+    expect(stepRow(list, 'b', -1, { crossDays: true, lastDay: 3 }).find((x) => x.id === 'b')!.day).toBe(1);
+    expect(stepRow(list, 'b', -1, { crossDays: false, lastDay: 3 })).toBe(list);
+    expect(stepRow(list, 'c', -1, { crossDays: false, lastDay: 3 }).filter((x) => x.day === 2).map((x) => x.id)).toEqual(['c', 'b']);
+    const down = stepRow(list, 'c', 1, { crossDays: true, lastDay: 3 });
+    expect(down.find((x) => x.id === 'c')!.day).toBe(3);
+    expect(canStep(list, 'a', -1, { crossDays: true, lastDay: 3 })).toBe(false);
+    expect(canStep(list, 'c', 1, { crossDays: true, lastDay: 2 })).toBe(false);
+    expect(canStep(list, 'a', 1, { crossDays: true, lastDay: 3 })).toBe(true);
+  });
+
+  it('stepRow moves to the first slot of a non-empty next day', () => {
+    const list = [row('a', 'A', 1), row('b', 'B', 2)];
+    expect(stepRow(list, 'a', 1, { crossDays: true, lastDay: 2 }).filter((x) => x.day === 2).map((x) => x.id)).toEqual(['a', 'b']);
+  });
+
+  it('daysToShow keeps out-of-range days visible', () => {
+    expect(daysToShow([row('x', 'X', 4)], 2)).toEqual([1, 2, 3, 4]);
+    expect(daysToShow([], 2)).toEqual([1, 2]);
+  });
+
+  it('withDayOrder reorders one day in place', () => {
+    const list = [row('s', 'S'), ...day1];
+    expect(withDayOrder(list, 1, [day1[2], day1[0], day1[1]]).map((x) => x.id)).toEqual(['s', 'c', 'a', 'b']);
   });
 });
