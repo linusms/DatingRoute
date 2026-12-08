@@ -15,6 +15,7 @@ import { useCourseSession } from '@/hooks/useCourseSession';
 import { useResizable } from '@/hooks/useResizable';
 import { useDirections } from '@/hooks/useDirections';
 import { useConnections } from '@/hooks/useConnections';
+import { isMainStop, mainStopsByDay } from '@/lib/places';
 
 const TRANSIT_MODE_KEY = 'datingroute:transitMode';
 
@@ -104,8 +105,8 @@ export default function HomePage() {
 
   // ──── Directions ────
   const handleCreateRoute = useCallback(() => {
-    if (coursePlaces.filter((p) => (p.day ?? 0) > 0).length < 2) {
-      showToastMsg('경로를 만들려면 날짜에 담긴 장소가 2개 이상 필요합니다.');
+    if (![...mainStopsByDay(coursePlaces).values()].some((list) => list.length >= 2)) {
+      showToastMsg('경로를 만들려면 하루에 확정 장소가 2곳 이상 필요해요.');
       return;
     }
     fetchDirections(coursePlaces, transitMode);
@@ -187,7 +188,7 @@ export default function HomePage() {
     );
   }
 
-  const dayPlaceCount = coursePlaces.filter((p) => (p.day || 0) > 0).length;
+  const dayPlaceCount = coursePlaces.filter(isMainStop).length;
 
   return (
     <div className="app-layout">

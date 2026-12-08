@@ -1,6 +1,7 @@
 'use client';
 
 import type { CoursePlace } from '@/lib/types';
+import { dayRows, mainStops } from '@/lib/places';
 
 interface DayTabsProps {
   dayCount: number;
@@ -16,7 +17,8 @@ interface DayTabsProps {
  * "일자별" is a native <select> laid over a styled tab: tapping it opens the phone's own picker.
  */
 export default function DayTabs({ dayCount, activeDayTab, onChange, getDayLabel, places, todayDay }: DayTabsProps) {
-  const countOf = (day: number) => places.filter((p) => (p.day ?? 0) === day).length;
+  // A day counts its main stops (플랜B left out); 보관함 counts every row
+  const countOf = (day: number) => (day === 0 ? dayRows(places, 0) : mainStops(places, day)).length;
   const activeDay = typeof activeDayTab === 'number' && activeDayTab > 0 ? activeDayTab : null;
   const days = Array.from({ length: dayCount }, (_, i) => i + 1);
   const storageCount = countOf(0);

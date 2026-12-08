@@ -1,4 +1,5 @@
 import type { CoursePlace, PlaceUpdatableFields } from './types';
+import { isMainStop } from './places';
 
 /*
  * Turns "old list → new list" into the minimal server operations, so UI code can keep
@@ -71,11 +72,11 @@ export function isStructuralChange(ops: PlaceOps): boolean {
 }
 
 /**
- * What a drawn route depends on: the day-assigned places, their days and visiting order.
- * Edits to 보관함 (day 0) places, memos, reactions etc. leave it unchanged.
+ * What a drawn route depends on: the main stops (플랜B left out), their days and visiting order.
+ * Edits to 보관함 (day 0) places, 플랜B positions, memos, reactions etc. leave it unchanged.
  */
 export function routeKey(list: CoursePlace[]): string {
-  return list.filter((p) => (p.day ?? 0) > 0).map((p) => `${p.id}:${p.day}`).join('|');
+  return list.filter(isMainStop).map((p) => `${p.id}:${p.day}`).join('|');
 }
 
 /** Signature of membership + order + days; compares server lists without caring about memos etc. */

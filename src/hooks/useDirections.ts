@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { CoursePlace, DirectionLeg, DirectionResult, LegRoute, RouteLine, TransitMode } from '@/lib/types';
 import { estimateTravelMs, katechToWgs84, placeDistanceMeters } from '@/lib/utils';
+import { mainStopsByDay } from '@/lib/places';
 
 class RouteFetchError extends Error {
   constructor(public code: string, message: string) {
@@ -86,20 +87,12 @@ function estimatedLeg(a: CoursePlace, b: CoursePlace, mode: TransitMode): Direct
   };
 }
 
-/** Day-assigned places grouped by day, in visiting order. */
-function groupByDay(places: CoursePlace[]): Array<[number, CoursePlace[]]> {
-  const map = new Map<number, CoursePlace[]>();
-  for (const p of places) {
-    const day = p.day ?? 0;
-    if (day > 0) (map.get(day) ?? map.set(day, []).get(day)!).push(p);
-  }
-  return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
-}
-
 /**
  * Routes for the course in the chosen mode:
  *  - driving: one NCP Directions call per day (all stops at once)
- *  - walking / transit: one TMAP call per leg (place → next place)
+ *  - walking / transit: one TMAP call per leg (place → next place); a leg between two stops at
+ *    the same spot (e.g. leaving the hotel and coming straight back) is 0 and not requested
+ * Only main stops are routed: 플랜B stops stay off the route.
  * Legs that can't be routed fall back to straight-line estimates, flagged `estimated`.
  */
 export function useDirections() {
@@ -111,7 +104,7 @@ export function useDirections() {
 
   const fetchDirections = useCallback(async (places: CoursePlace[], mode: TransitMode) => {
     const request = ++requestRef.current;
-    const days = groupByDay(places).filter(([, list]) => list.length >= 2);
+    const days = [...mainStopsByDay(places).entries()].filter(([, list]) => list.length >= 2);
     if (days.length === 0) {
       setDirections(null);
       setRouteLines(null);
@@ -151,6 +144,9 @@ export function useDirections() {
         // Once the provider says "no key" or "over quota", skip the remaining calls
         let stopCode: string | null = null;
         const results = await mapLimit(pairs, 3, async ({ day, a, b }) => {
+          if (placeDistanceMeters(a, b) < 1) {
+            return { day, a, b, route: { distance: 0, duration: 0, path: [coordOf(a), coordOf(b)] } as LegRoute | null };
+          }
           if (stopCode) return { day, a, b, route: null as LegRoute | null };
           try {
             return { day, a, b, route: await fetchLeg(mode, coordOf(a), coordOf(b)) };
@@ -171,6 +167,7 @@ export function useDirections() {
             continue;
           }
           legs.push({ index: 0, name: '', fromId: a.id, toId: b.id, ...route });
+          if (route.distance === 0) continue;
           if (mode === 'transit' && route.segments?.length) {
             for (const s of route.segments) lines.push({ day, path: s.path, kind: s.kind === 'walk' ? 'walk' : 'ride', color: s.color });
           } else {

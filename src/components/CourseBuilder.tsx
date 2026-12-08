@@ -17,7 +17,7 @@ import type { ReviewMode } from './ReviewPanel';
 import { stripHtml } from '@/lib/utils';
 import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
 import { optimizeDayStops } from '@/lib/dayPlan';
-import { dayRows, mainStops } from '@/lib/places';
+import { dayRows, isMainStop, mainStops, mainStopsByDay } from '@/lib/places';
 import { withDayOrder } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
@@ -117,14 +117,9 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     return map;
   }, [route]);
 
-  const dayLists = useMemo(() => {
-    const map = new Map<number, CoursePlace[]>();
-    for (const p of places) {
-      const d = p.day ?? 0;
-      if (d > 0) (map.get(d) ?? map.set(d, []).get(d)!).push(p);
-    }
-    return map;
-  }, [places]);
+  /** Each day's main stops in visiting order: what routes, times and numbers use (플랜B left out) */
+  const dayLists = useMemo(() => mainStopsByDay(places), [places]);
+  const canRoute = Array.from(dayLists.values()).some((list) => list.length >= 2);
 
   const timelines = useMemo(() => {
     const result = new Map<number, Map<string, TimelineEntry>>();
@@ -305,14 +300,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const isStorageTab = activeDayTab === 0;
   const scopeLabel = activeDayTab === 'all' ? '전체' : `Day ${activeDayTab}`;
   const dayNumbers = new Map<string, number>();
-  {
-    const counters = new Map<number, number>();
-    for (const p of filteredPlaces) {
-      const d = p.day ?? 0;
-      counters.set(d, (counters.get(d) ?? 0) + 1);
-      dayNumbers.set(p.id, counters.get(d)!);
-    }
-  }
+  dayLists.forEach((list) => list.forEach((p, i) => dayNumbers.set(p.id, i + 1)));
 
   /* ─────────── Render ─────────── */
 
@@ -347,7 +335,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
         <>
           <CourseActions
             isRouteCreated={isRouteCreated}
-            canCreateRoute={places.filter((p) => (p.day ?? 0) > 0).length >= 2}
+            canCreateRoute={canRoute}
             onCreateRoute={props.onCreateRoute}
             menuItems={menuItems}
           />
@@ -363,7 +351,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
           {!isStorageTab && (
             <CourseSummary
-              showModes={Array.from(dayLists.values()).some((list) => list.length >= 2)}
+              showModes={canRoute}
               transitMode={transitMode}
               onChangeTransitMode={props.onChangeTransitMode}
               isRouteCreated={isRouteCreated}
@@ -409,8 +397,11 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                 const placeDay = place.day ?? 0;
                 const showDayHeader = isMultiDay && activeDayTab === 'all' && !seenDays.has(placeDay);
                 if (showDayHeader) seenDays.add(placeDay);
-                const next = filteredPlaces[idx + 1];
-                const connectsToNext = !isStorageTab && placeDay > 0 && next && (next.day ?? 0) === placeDay;
+                // Legs join main stops only; 플랜B rows sit between them without a leg
+                const next = isMainStop(place)
+                  ? filteredPlaces.slice(idx + 1).find((p) => (p.day ?? 0) === placeDay && isMainStop(p))
+                  : undefined;
+                const connectsToNext = !isStorageTab && !!next;
                 const timeline = timelines.get(placeDay)?.get(place.id);
                 const draggable = !isSelectMode;
 
@@ -433,7 +424,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                     })()}
                     <PlaceCard
                       place={place}
-                      number={dayNumbers.get(place.id) ?? idx + 1}
+                      number={dayNumbers.get(place.id) ?? 0}
                       isStorageTab={isStorageTab}
                       isMultiDay={isMultiDay}
                       dayCount={dayCount}
