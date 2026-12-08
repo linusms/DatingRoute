@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FACILITY_ICONS, FACILITY_LABELS, type CoursePlace, type PlaceUpdatableFields, type RoomMember, type TransitMode } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
-import { formatClock, isLikelyClosed, stayMinutesOf, type TimelineEntry } from '@/lib/timeline';
+import { isLikelyClosed, stayMinutesOf } from '@/lib/timeline';
+import { detourLabel, type RepeatTag } from '@/lib/dayPlan';
 import { naverRouteMode } from '@/lib/links';
 import { usePlaceInfo } from '@/hooks/usePlaceInfo';
 import type { ReviewMode } from '../ReviewPanel';
@@ -11,262 +12,244 @@ import PlaceLinks from '../PlaceLinks';
 import NaverRouteLink from '../NaverRouteLink';
 import ReactionBar from './ReactionBar';
 import MemoryEditor from './MemoryEditor';
+import OverflowMenu, { type MenuItem } from './OverflowMenu';
 
 const STAY_OPTIONS = [0, 30, 60, 90, 120, 150, 180, 240];
 
-export interface DragHandlers {
-  draggable: boolean;
-  onDragStart: (e: DragEvent) => void;
-  onDragEnter: (e: DragEvent) => void;
-  onDragOver: (e: DragEvent) => void;
-  onDragEnd: (e: DragEvent) => void;
-  onDrop: (e: DragEvent) => void;
-}
+/** stop = 확정 정류장 (numbered), planB = 플랜B branch card, storage = 보관함 card */
+export type PlaceCardVariant = 'stop' | 'planB' | 'storage';
 
 interface PlaceCardProps {
   place: CoursePlace;
-  number: number;
-  isStorageTab: boolean;
-  isMultiDay: boolean;
-  dayCount: number;
-  isSelectMode: boolean;
-  isSelected: boolean;
-  assignedDays: number[];
+  variant: PlaceCardVariant;
+  /** stop: its number on the day */
+  number?: number;
+  repeatTag?: RepeatTag;
+  /** stop: "13:00–14:00", "10:00 출발" … */
+  timeLabel?: string;
+  overEnd?: boolean;
+  arrival?: number;
+  departure?: number;
+  /** planB: minutes the visit would add */
+  detourMinutes?: number | null;
+  /** ISO date of the card's day (stops), for opening hours */
+  dayDate?: string | null;
+  isToday?: boolean;
+  /** storage: days that have this place */
+  assignedDays?: number[];
+  /** The memo to show (shared by every row of the same place) */
+  memo: string;
+  /** 💖 모두 찜: every member hearted it */
   isConfirmed: boolean;
-  timeline?: TimelineEntry;
-  dayDate: string | null;
-  isToday: boolean;
+  dimmed?: boolean;
+  /** storage selection mode */
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  menuItems: MenuItem[];
   /** Travel mode for the day-of "여기로 길찾기" link */
   transitMode: TransitMode;
   currentUserId: string;
   members: RoomMember[];
-  drag: DragHandlers | null;
-  getDayLabel: (day: number) => string;
-  onToggleSelect: () => void;
   onShowReview: (mode: ReviewMode) => void;
   onHighlight: (on: boolean) => void;
-  onChangeDay: (day: number) => void;
-  onToggleDayCopy: (day: number) => void;
-  onRemove: () => void;
   onUpdate: (fields: PlaceUpdatableFields) => void;
-  /** The memo to show (shared by every row of the same place) */
-  memo: string;
   /** Saves the memo to every row of the same place */
   onUpdateMemo: (memo: string) => void;
   onReact: (emoji: string | null) => void;
-  onOpenSimilar: () => void;
   onUploadPhoto: (file: Blob | null) => Promise<void>;
-  /** Reorder with ▲/▼ instead of drag & drop. Undefined when that direction isn't possible. */
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  /** This card was just moved with ▲/▼: highlight it and keep it in view */
+  /** This card was just moved: highlight it and keep it in view */
   justMoved?: boolean;
   onMoveSettled?: () => void;
 }
 
+function stayLabel(minutes: number): string {
+  if (minutes === 0) return '잠깐 들르기';
+  if (minutes < 60) return `${minutes}분`;
+  return `${Math.floor(minutes / 60)}시간${minutes % 60 ? ` ${minutes % 60}분` : ''}`;
+}
+
+function StaySelect({ place, onUpdate }: { place: CoursePlace; onUpdate: (fields: PlaceUpdatableFields) => void }) {
+  const stay = stayMinutesOf(place);
+  return (
+    <select
+      className="cb-stay-select"
+      value={STAY_OPTIONS.includes(stay) ? stay : 'custom'}
+      onChange={(e) => onUpdate({ stayMinutes: Number(e.target.value) })}
+      aria-label="머무는 시간"
+    >
+      {!STAY_OPTIONS.includes(stay) && <option value="custom">{stay}분</option>}
+      {STAY_OPTIONS.map((m) => <option key={m} value={m}>{stayLabel(m)}</option>)}
+    </select>
+  );
+}
+
+/** Clicks on these do their own thing instead of expanding the card */
+const INTERACTIVE = 'button, a, select, input, textarea, label, [role="menu"]';
+
 export default function PlaceCard(props: PlaceCardProps) {
-  const {
-    place, number, isStorageTab, isMultiDay, dayCount, isSelectMode, isSelected,
-    assignedDays, isConfirmed, timeline, dayDate, isToday, currentUserId, members, drag,
-  } = props;
+  const { place, variant, memo: sharedMemo, dayDate = null, assignedDays = [], currentUserId, members } = props;
   const [expanded, setExpanded] = useState(false);
-  const [memo, setMemo] = useState(props.memo);
+  const [memo, setMemo] = useState(sharedMemo);
 
   // Re-sync the draft when the shared memo changes (another member edited)
-  const [syncedMemo, setSyncedMemo] = useState(props.memo);
-  if (props.memo !== syncedMemo) {
-    setSyncedMemo(props.memo);
-    setMemo(props.memo);
+  const [syncedMemo, setSyncedMemo] = useState(sharedMemo);
+  if (sharedMemo !== syncedMemo) {
+    setSyncedMemo(sharedMemo);
+    setMemo(sharedMemo);
   }
 
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (props.justMoved) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [props.justMoved, number]);
+  }, [props.justMoved]);
 
-  const placeDay = place.day ?? 0;
-  const inDay = placeDay > 0;
+  const isStop = variant !== 'storage';
   const title = stripHtml(place.title);
   const facility = parseCategoryToFacility(place.category);
-  const info = usePlaceInfo(title, place.mapx, place.mapy, inDay && !isStorageTab && (expanded || !!dayDate));
+  const info = usePlaceInfo(title, place.mapx, place.mapy, isStop && (expanded || !!dayDate));
   const closed = isLikelyClosed(info?.restDate, dayDate);
   const visited = !!place.visitedAt;
-  const dimmed = place.isHold || (isStorageTab && assignedDays.length > 0);
+  const hoursStatus = closed ? <span className="dp-hours warn">⚠️ 휴무일일 수 있어요</span> : null;
+
+  const onCardClick = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest(INTERACTIVE)) return;
+    if (props.selectable) props.onToggleSelect?.();
+    else setExpanded((v) => !v);
+  };
+
+  const classes = [
+    'cb-place', 'dp-card', `dp-${variant}`,
+    props.dimmed ? 'is-dimmed' : '',
+    visited ? 'is-visited' : '',
+    props.selected ? 'is-selected' : '',
+    props.justMoved ? 'is-moved' : '',
+    expanded ? 'is-expanded' : '',
+  ].filter(Boolean).join(' ');
 
   return (
     <div
       ref={rootRef}
-      className={`cb-place ${dimmed ? 'is-dimmed' : ''} ${visited ? 'is-visited' : ''} ${isSelected ? 'is-selected' : ''} ${drag?.draggable ? 'is-draggable' : ''} ${props.justMoved ? 'is-moved' : ''}`}
+      className={classes}
       onAnimationEnd={(e) => { if (e.animationName === 'cb-moved') props.onMoveSettled?.(); }}
-      draggable={drag?.draggable}
-      onDragStart={drag?.onDragStart}
-      onDragEnter={drag?.onDragEnter}
-      onDragOver={drag?.onDragOver}
-      onDragEnd={drag?.onDragEnd}
-      onDrop={drag?.onDrop}
-      onMouseEnter={() => !isSelectMode && props.onHighlight(true)}
-      onMouseLeave={() => !isSelectMode && props.onHighlight(false)}
-      onClick={() => { if (isSelectMode && isStorageTab) props.onToggleSelect(); }}
+      onMouseEnter={() => !props.selectable && props.onHighlight(true)}
+      onMouseLeave={() => !props.selectable && props.onHighlight(false)}
+      onClick={onCardClick}
     >
       <div className="cb-place-main">
-        {isSelectMode && isStorageTab ? (
-          <input type="checkbox" className="cb-checkbox" checked={isSelected} readOnly aria-label="선택" />
-        ) : inDay ? (
-          <div className={`cb-place-number ${visited ? 'done' : ''}`}>{visited ? '✓' : number}</div>
+        {props.selectable ? (
+          <input type="checkbox" className="cb-checkbox" checked={!!props.selected} onChange={() => props.onToggleSelect?.()} aria-label="선택" />
+        ) : variant === 'stop' ? (
+          <div className={`cb-place-number ${visited ? 'done' : ''}`}>{visited ? '✓' : props.number}</div>
+        ) : variant === 'planB' ? (
+          <div className="dp-planb-badge" title="플랜B">B</div>
         ) : null}
 
         <div className="cb-place-body">
           <div className="cb-place-title-row">
             <button
+              type="button"
               className="cb-place-title"
-              onClick={(e) => { e.stopPropagation(); if (!isSelectMode) props.onShowReview('reviews'); }}
-              title="후기 보기"
+              aria-expanded={props.selectable ? undefined : expanded}
+              onClick={() => (props.selectable ? props.onToggleSelect?.() : setExpanded((v) => !v))}
             >
               {title}
             </button>
             <span className="facility-badge" title={FACILITY_LABELS[facility]}>{FACILITY_ICONS[facility]}</span>
-            {place.category && <span className="cb-place-category">{place.category}</span>}
+            {props.repeatTag && <span className="dp-tag">↩ {props.repeatTag}</span>}
+            {variant === 'storage' && assignedDays.length > 0 && <span className="dp-tag days">Day {assignedDays.join('·')}</span>}
+            {props.isConfirmed && <span className="cb-badge love">💖 모두 찜</span>}
           </div>
 
-          <div className="cb-badges">
-            {isConfirmed && <span className="cb-badge love">💖 모두 찜</span>}
-            {closed && <span className="cb-badge warn">⚠️ 휴무일일 수 있어요</span>}
-          </div>
-
-          <div className="cb-place-address">{place.roadAddress || place.address}</div>
-
-          {timeline && inDay && !isStorageTab && (
-            <div className={`cb-place-time ${timeline.overEnd ? 'warn' : ''}`}>
-              🕐 {formatClock(timeline.arrival)}–{formatClock(timeline.departure)}
-              <select
-                className="cb-stay-select"
-                value={STAY_OPTIONS.includes(stayMinutesOf(place)) ? stayMinutesOf(place) : 'custom'}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => props.onUpdate({ stayMinutes: Number(e.target.value) })}
-                aria-label="머무는 시간"
-              >
-                {!STAY_OPTIONS.includes(stayMinutesOf(place)) && <option value="custom">{stayMinutesOf(place)}분</option>}
-                {STAY_OPTIONS.map((m) => (
-                  <option key={m} value={m}>{m === 0 ? '잠깐 들르기' : m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`}</option>
-                ))}
-              </select>
-              {timeline.overEnd && <span className="cb-warn-text">종료 시간 이후</span>}
+          {variant === 'stop' && (
+            <div className={`dp-line2 ${props.overEnd ? 'warn' : ''}`}>
+              {props.timeLabel && <span className="dp-time">🕐 {props.timeLabel}</span>}
+              <StaySelect place={place} onUpdate={props.onUpdate} />
+              {hoursStatus && <><span className="dp-dot">·</span>{hoursStatus}</>}
+              {props.overEnd && <span className="cb-warn-text">종료 시간 이후</span>}
             </div>
           )}
+          {variant === 'planB' && (props.detourMinutes != null || hoursStatus) && (
+            <div className="dp-line2">
+              {props.detourMinutes != null && <span className="dp-detour">{detourLabel(props.detourMinutes)}</span>}
+              {props.detourMinutes != null && hoursStatus && <span className="dp-dot">·</span>}
+              {hoursStatus}
+            </div>
+          )}
+          {variant === 'storage' && <div className="cb-place-address dp-address">{place.roadAddress || place.address}</div>}
 
-          {info?.found && inDay && !isStorageTab && (
+          {sharedMemo && !expanded && <div className="dp-memo">📝 {sharedMemo}</div>}
+        </div>
+
+        {!props.selectable && <OverflowMenu items={props.menuItems} className="dp-card-menu" />}
+      </div>
+
+      {variant === 'storage' && currentUserId && !props.selectable && (
+        <ReactionBar reactions={place.reactions || {}} currentUserId={currentUserId} members={members} onReact={props.onReact} />
+      )}
+
+      {expanded && (
+        <div className="dp-details" onClick={(e) => e.stopPropagation()}>
+          {isStop && <div className="cb-place-address">{place.roadAddress || place.address}</div>}
+          <PlaceLinks
+            className="cb-place-links"
+            title={title}
+            homepage={place.link}
+            onShowReview={() => props.onShowReview('reviews')}
+            onShowSummary={() => props.onShowReview('summary')}
+          >
+            {props.isToday && isStop && (
+              <NaverRouteLink to={place} mode={naverRouteMode(props.transitMode)} className="cb-link-chip">🧭 여기로 길찾기</NaverRouteLink>
+            )}
+          </PlaceLinks>
+
+          {isStop && info?.found && (info.hours || info.restDate) && (
             <div className="cb-place-hours">
               {info.hours && <span>영업 {info.hours}</span>}
               {info.restDate && <span>휴무 {info.restDate}</span>}
             </div>
           )}
 
-          {!expanded && props.memo && <div className="cb-place-memo-preview">📝 {props.memo}</div>}
-        </div>
-
-        {!isSelectMode && (
-          <div className="cb-place-side">
-            <button
-              className="cb-remove-btn"
-              onClick={(e) => { e.stopPropagation(); props.onRemove(); }}
-              title={inDay ? '보관함으로 되돌리기' : '완전 삭제'}
-              aria-label={inDay ? '보관함으로 되돌리기' : '완전 삭제'}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className={`cb-place-footer ${inDay || (isSelectMode && isStorageTab) ? 'indented' : ''}`}>
-          <PlaceLinks
-            className="cb-place-links"
-            title={title}
-            homepage={place.link}
-            onShowReview={isSelectMode ? undefined : () => props.onShowReview('reviews')}
-            onShowSummary={isSelectMode ? undefined : () => props.onShowReview('summary')}
-          >
-            {isToday && inDay && (
-              <NaverRouteLink to={place} mode={naverRouteMode(props.transitMode)} className="cb-link-chip">🧭 여기로 길찾기</NaverRouteLink>
-            )}
-          </PlaceLinks>
-
-          {!isSelectMode && (
-            <div className="cb-place-controls" onClick={(e) => e.stopPropagation()}>
-              {isStorageTab && (
-                // One control for all days: a native picker works well on phones
-                <select
-                  className={`cb-day-picker ${assignedDays.length > 0 ? 'on' : ''}`}
-                  value=""
-                  onChange={(e) => { const d = Number(e.target.value); if (d > 0) props.onToggleDayCopy(d); }}
-                  aria-label="일정에 추가하거나 빼기"
-                >
-                  <option value="" disabled>
-                    {assignedDays.length > 0 ? `📅 Day ${assignedDays.join(', ')}에 담김` : '📅 일정에 추가'}
-                  </option>
-                  {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      {assignedDays.includes(d) ? `✓ ${props.getDayLabel(d)} — 빼기` : `${props.getDayLabel(d)}에 추가`}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {isMultiDay && !isStorageTab && (
-                <select className="cb-day-picker" value={placeDay} onChange={(e) => props.onChangeDay(Number(e.target.value))} aria-label="일차 변경">
-                  <option value={0}>보관함으로</option>
-                  {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>{props.getDayLabel(d)}</option>
-                  ))}
-                </select>
-              )}
-              <button className={`cb-link-chip ${expanded ? 'active' : ''}`} onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
-                {expanded ? '접기 ▲' : '메모·추억 ▼'}
-              </button>
-              {(props.onMoveUp || props.onMoveDown) && (
-                <span className="cb-move-btns">
-                  <button type="button" onClick={() => props.onMoveUp?.()} disabled={!props.onMoveUp} aria-label="순서 위로" title="순서 위로">▲</button>
-                  <button type="button" onClick={() => props.onMoveDown?.()} disabled={!props.onMoveDown} aria-label="순서 아래로" title="순서 아래로">▼</button>
-                </span>
-              )}
-            </div>
+          {variant === 'planB' && (
+            <label className="dp-inline-field">
+              <span className="cb-field-label">머무는 시간</span>
+              <StaySelect place={place} onUpdate={props.onUpdate} />
+            </label>
           )}
 
-          {currentUserId && !isSelectMode && (
-            <ReactionBar reactions={place.reactions || {}} currentUserId={currentUserId} members={members} onReact={props.onReact} />
-          )}
+          <label className="cb-field">
+            <span className="cb-field-label">📝 메모</span>
+            <textarea
+              className="cb-input cb-textarea"
+              rows={2}
+              maxLength={1000}
+              value={memo}
+              placeholder="예) 창가 자리 예약, 시그니처 메뉴 꼭 먹기"
+              onChange={(e) => setMemo(e.target.value)}
+              onBlur={() => { if (memo !== sharedMemo) props.onUpdateMemo(memo); }}
+            />
+            <span className="dp-hint">같이 보는 사람 모두에게 보여요 · 같은 장소에 모두 적용</span>
+          </label>
 
-          {expanded && (
-            <div className="cb-details" onClick={(e) => e.stopPropagation()}>
-              <label className="cb-field">
-                <span className="cb-field-label">📝 메모 (함께 보는 사람 모두에게 보여요)</span>
-                <textarea
-                  className="cb-input cb-textarea"
-                  rows={2}
-                  maxLength={1000}
-                  value={memo}
-                  placeholder="예) 창가 자리 예약, 시그니처 메뉴 꼭 먹기"
-                  onChange={(e) => setMemo(e.target.value)}
-                  onBlur={() => { if (memo !== props.memo) props.onUpdateMemo(memo); }}
-                />
-              </label>
+          {isStop && (
+            <>
               <div className="cb-detail-actions">
-                <button className="cb-chip-btn" onClick={props.onOpenSimilar}>🔄 비슷한 곳으로 바꾸기</button>
-                {inDay && (
-                  <button
-                    className={`cb-chip-btn ${visited ? 'on' : ''}`}
-                    onClick={() => props.onUpdate({ visitedAt: visited ? null : new Date().toISOString() })}
-                  >
-                    {visited ? '✓ 다녀왔어요 (취소)' : '✓ 다녀왔어요'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={`cb-chip-btn ${visited ? 'on' : ''}`}
+                  onClick={() => props.onUpdate({ visitedAt: visited ? null : new Date().toISOString() })}
+                >
+                  {visited ? '✓ 다녀왔어요 (취소)' : '✓ 다녀왔어요'}
+                </button>
               </div>
-              {inDay && <MemoryEditor place={place} onUpdate={props.onUpdate} onUploadPhoto={props.onUploadPhoto} />}
-            </div>
+              <MemoryEditor place={place} onUpdate={props.onUpdate} onUploadPhoto={props.onUploadPhoto} />
+              {currentUserId && (
+                <ReactionBar reactions={place.reactions || {}} currentUserId={currentUserId} members={members} onReact={props.onReact} />
+              )}
+            </>
           )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

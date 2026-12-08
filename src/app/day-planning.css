@@ -1,0 +1,91 @@
+/* Day planning: simplified place cards, 플랜B branches, move sheet, order editing, add panel (dp- prefix) */
+
+/* ─────────── Place card ─────────── */
+.dp-card { cursor: pointer; }
+.dp-card .cb-place-main { align-items: flex-start; }
+.dp-card .cb-place-title { flex: 0 1 auto; }
+.dp-card.is-expanded { border-color: rgba(217, 108, 92, 0.45); }
+
+.dp-planb-badge {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--color-text-tertiary);
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dp-planB { background: var(--color-bg-secondary); border-style: dashed; }
+
+.dp-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dp-tag.days { color: var(--color-accent-primary); background: var(--color-accent-glow); }
+
+.dp-line2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.dp-line2.warn .dp-time { color: var(--color-warning); }
+.dp-dot { color: var(--color-text-tertiary); font-weight: 400; }
+.dp-detour { color: var(--color-text-secondary); }
+.dp-hours { font-weight: 500; color: var(--color-text-secondary); }
+.dp-hours.warn { color: var(--color-warning); font-weight: 600; }
+.dp-hours.ok { color: var(--color-success); }
+.dp-address { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.dp-memo {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.14);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.dp-card-menu { flex-shrink: 0; margin: -6px -6px 0 0; }
+.dp-card-menu .cb-menu-trigger {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  color: var(--color-text-tertiary);
+}
+.dp-card-menu .cb-menu-trigger:hover { background: var(--color-bg-secondary); color: var(--color-text-primary); }
+.dp-card-menu .cb-menu-list { top: 40px; }
+
+.dp-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  cursor: default;
+}
+.dp-hint { font-size: 11px; color: var(--color-text-tertiary); }
+.dp-inline-field { display: flex; align-items: center; gap: 8px; }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type {
   CoursePlace,
   DateSchedule,
@@ -16,13 +16,13 @@ import type { NewPlaceInput } from '@/hooks/useCourseSession';
 import type { ReviewMode } from './ReviewPanel';
 import { stripHtml } from '@/lib/utils';
 import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
-import { optimizeDayStops } from '@/lib/dayPlan';
-import { dayRows, isMainStop, mainStops, mainStopsByDay, memoOf, samePlace, whereIs } from '@/lib/places';
-import { moveRowTo, removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
+import { mainStopNumbers, optimizeDayStops, planBDetours, repeatTags, stopTimeLabel, type PlanBDetour, type RepeatTag } from '@/lib/dayPlan';
+import { dayRows, isMainStop, isStop, mainStops, mainStopsByDay, memoOf, whereIs } from '@/lib/places';
+import { removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
-import { useDragAndDrop } from '@/lib/useDragAndDrop';
+import type { MenuItem } from './course/OverflowMenu';
 import DateSchedulePicker from './DateSchedulePicker';
 import CourseHeader from './course/CourseHeader';
 import CourseActions from './course/CourseActions';
@@ -31,7 +31,7 @@ import DayTabs from './course/DayTabs';
 import DayOfBanner from './course/DayOfBanner';
 import DayStartSelect from './course/DayStartSelect';
 import LegConnector from './course/LegConnector';
-import PlaceCard from './course/PlaceCard';
+import PlaceCard, { type PlaceCardVariant } from './course/PlaceCard';
 import ExportSection from './course/ExportSection';
 import SimilarPlacesModal from './course/SimilarPlacesModal';
 import StoragePicker from './course/StoragePicker';
@@ -83,7 +83,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lovedOnly, setLovedOnly] = useState(false);
   const [similarFor, setSimilarFor] = useState<CoursePlace | null>(null);
-  /** The card just moved with ▲/▼, briefly highlighted so it is easy to follow */
+  /** The card just moved, briefly highlighted so it is easy to follow */
   const [movedId, setMovedId] = useState<string | null>(null);
 
   /* ─────────── Days ─────────── */
@@ -125,7 +125,18 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     return result;
   }, [dayLists, schedule, transitMode, route]);
 
-  const filteredSource = useMemo(() => {
+  /** Per day: card numbers, ↩ tags and 플랜B detours */
+  const dayInfo = useMemo(() => {
+    const info = new Map<number, { numbers: Map<string, number>; tags: Map<string, RepeatTag>; detours: Map<string, PlanBDetour> }>();
+    const days = new Set(places.filter(isStop).map((p) => p.day ?? 0));
+    days.forEach((day) => {
+      const rows = dayRows(places, day);
+      info.set(day, { numbers: mainStopNumbers(rows), tags: repeatTags(rows), detours: planBDetours(rows, transitMode) });
+    });
+    return info;
+  }, [places, transitMode]);
+
+  const filteredPlaces = useMemo(() => {
     if (activeDayTab === 'all') {
       return places.filter((p) => (p.day ?? 0) !== 0).sort((a, b) => (a.day ?? 0) - (b.day ?? 0));
     }
@@ -138,10 +149,6 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     return places.filter((p) => (p.day ?? 0) === activeDayTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [places, activeDayTab, lovedOnly, members]);
-
-  const { list: filteredPlaces, updateList, handleDragStart, handleDragEnter, handleDragOver, handleDrop, handleDragEnd } =
-    useDragAndDrop(filteredSource);
-  useEffect(() => { updateList(filteredSource); }, [filteredSource, updateList]);
 
   const timeWindow = useMemo(() => {
     if (typeof activeDayTab !== 'number' || activeDayTab === 0) return null;
@@ -196,49 +203,13 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     });
   };
 
-  const changePlaceDay = (placeId: string, newDay: number) => {
-    applyEdit((list) => (newDay === 0 ? removeStop(list, placeId) : moveRowTo(list, placeId, newDay, null)));
+  /** 플랜B로 / 확정으로: the stop stays where it is; only routes, times and numbers change */
+  const setPlanB = (id: string, isHold: boolean) => {
+    applyEdit((list) => list.map((p) => (p.id === id ? { ...p, isHold } : p)));
   };
 
-  const toggleDayCopy = (place: CoursePlace, day: number) => {
-    const copy = places.find((p) => p.day === day && samePlace(p, place));
-    if (copy) {
-      applyEdit((list) => removeStop(list, copy.id));
-      onShowToast(`"${stripHtml(place.title)}" Day ${day}에서 뺐어요`);
-    } else {
-      props.onAddPlaces([place], { day });
-    }
-  };
-
-  const reorderFiltered = (newFiltered: CoursePlace[]) => {
-    if (newFiltered.every((p, i) => p.id === filteredPlaces[i]?.id)) return; // dropped in place
-    let next: CoursePlace[];
-    if (activeDayTab === 'all') {
-      next = [...places.filter((p) => (p.day ?? 0) === 0), ...newFiltered];
-    } else if (activeDayTab === 0) {
-      const moved = new Set(newFiltered.map((p) => p.id));
-      next = [...newFiltered, ...places.filter((p) => !moved.has(p.id))];
-    } else {
-      next = [...places.filter((p) => (p.day ?? 0) !== activeDayTab), ...newFiltered.map((p) => ({ ...p, day: activeDayTab }))];
-    }
-    next.sort((a, b) => (a.day ?? 0) - (b.day ?? 0));
-    applyEdit(() => next);
-  };
-
-  /** Moves a card one step within its day (the touch alternative to drag & drop). */
-  const moveBy = (idx: number, delta: -1 | 1) => {
-    const target = idx + delta;
-    const list = [...filteredPlaces];
-    if (target < 0 || target >= list.length) return;
-    if ((list[idx].day ?? 0) !== (list[target].day ?? 0)) return;
-    [list[idx], list[target]] = [list[target], list[idx]];
-    reorderFiltered(list);
-    setMovedId(list[target].id);
-  };
-  const canMove = (idx: number, delta: -1 | 1) => {
-    const other = filteredPlaces[idx + delta];
-    return !!other && (other.day ?? 0) === (filteredPlaces[idx].day ?? 0);
-  };
+  /** Takes a stop off its day (보관함 keeps the place) */
+  const removeFromDay = (id: string) => applyEdit((list) => removeStop(list, id));
 
   const optimizeDay = () => {
     if (typeof activeDayTab !== 'number' || activeDayTab === 0) return;
@@ -294,8 +265,68 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   const isStorageTab = activeDayTab === 0;
   const scopeLabel = activeDayTab === 'all' ? '전체' : `Day ${activeDayTab}`;
-  const dayNumbers = new Map<string, number>();
-  dayLists.forEach((list) => list.forEach((p, i) => dayNumbers.set(p.id, i + 1)));
+
+  /** The ⋯ menu of one card (spec §9.2; the move sheet items come with it) */
+  const cardMenu = (place: CoursePlace, variant: PlaceCardVariant): MenuItem[] => {
+    const similar: MenuItem = { key: 'similar', label: '비슷한 곳으로 바꾸기', onSelect: () => setSimilarFor(place) };
+    if (variant === 'storage') {
+      return [similar, { key: 'delete', label: '삭제', danger: true, onSelect: () => deleteStorage(place) }];
+    }
+    return [
+      variant === 'stop'
+        ? { key: 'planB', label: '플랜B로', onSelect: () => setPlanB(place.id, true) }
+        : { key: 'main', label: '확정으로', onSelect: () => setPlanB(place.id, false) },
+      similar,
+      { key: 'remove', label: '일정에서 빼기', onSelect: () => removeFromDay(place.id) },
+    ];
+  };
+
+  const renderCard = (place: CoursePlace) => {
+    const day = place.day ?? 0;
+    const variant: PlaceCardVariant = day === 0 ? 'storage' : place.isHold ? 'planB' : 'stop';
+    const info = dayInfo.get(day);
+    const mains = dayLists.get(day) || [];
+    const entry = variant === 'stop' ? timelines.get(day)?.get(place.id) : undefined;
+    const assignedDays = variant === 'storage' ? whereIs(places, place).days : [];
+    return (
+      <PlaceCard
+        place={place}
+        variant={variant}
+        number={info?.numbers.get(place.id)}
+        repeatTag={info?.tags.get(place.id)}
+        timeLabel={entry ? stopTimeLabel(entry, mains[0]?.id === place.id, mains[mains.length - 1]?.id === place.id) : undefined}
+        overEnd={entry?.overEnd}
+        arrival={entry?.arrival}
+        departure={entry?.departure}
+        detourMinutes={variant === 'planB' ? info?.detours.get(place.id)?.extraMinutes ?? null : undefined}
+        dayDate={day > 0 ? dateOfDay(schedule, day) : null}
+        isToday={todayDay !== null && day === todayDay}
+        assignedDays={assignedDays}
+        memo={memoOf(places, place)}
+        isConfirmed={isConfirmed(place)}
+        dimmed={variant === 'storage' && assignedDays.length > 0}
+        selectable={isStorageTab && isSelectMode}
+        selected={selectedIds.has(place.id)}
+        onToggleSelect={() => setSelectedIds((prev) => {
+          const nextSet = new Set(prev);
+          if (nextSet.has(place.id)) nextSet.delete(place.id); else nextSet.add(place.id);
+          return nextSet;
+        })}
+        menuItems={cardMenu(place, variant)}
+        transitMode={transitMode}
+        currentUserId={currentUserId}
+        members={members}
+        onShowReview={(mode) => props.onShowReview(stripHtml(place.title), mode)}
+        onHighlight={(on) => props.onHighlightPlace(on ? place : null)}
+        onUpdate={(fields) => props.onUpdatePlace(place.id, fields)}
+        onUpdateMemo={(memo) => props.onUpdateMemo(place.id, memo)}
+        onReact={(emoji) => props.onReact(place.id, emoji)}
+        onUploadPhoto={(file) => props.onUploadPhoto(place.id, file)}
+        justMoved={movedId === place.id}
+        onMoveSettled={() => setMovedId(null)}
+      />
+    );
+  };
 
   /* ─────────── Render ─────────── */
 
@@ -397,7 +428,6 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                   : undefined;
                 const connectsToNext = !isStorageTab && !!next;
                 const timeline = timelines.get(placeDay)?.get(place.id);
-                const draggable = !isSelectMode;
 
                 return (
                   <React.Fragment key={place.id}>
@@ -416,52 +446,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                         </div>
                       );
                     })()}
-                    <PlaceCard
-                      place={place}
-                      number={dayNumbers.get(place.id) ?? 0}
-                      isStorageTab={isStorageTab}
-                      isMultiDay={isMultiDay}
-                      dayCount={dayCount}
-                      isSelectMode={isSelectMode}
-                      isSelected={selectedIds.has(place.id)}
-                      assignedDays={isStorageTab ? whereIs(places, place).days : []}
-                      memo={memoOf(places, place)}
-                      onUpdateMemo={(memo) => props.onUpdateMemo(place.id, memo)}
-                      isConfirmed={isConfirmed(place)}
-                      timeline={timeline}
-                      dayDate={dateOfDay(schedule, placeDay)}
-                      isToday={todayDay !== null && placeDay === todayDay}
-                      transitMode={transitMode}
-                      currentUserId={currentUserId}
-                      members={members}
-                      drag={draggable ? {
-                        draggable: true,
-                        onDragStart: (e) => handleDragStart(e, idx),
-                        onDragEnter: (e) => handleDragEnter(e, idx),
-                        onDragOver: handleDragOver,
-                        onDragEnd: handleDragEnd,
-                        onDrop: (e) => handleDrop(e, reorderFiltered),
-                      } : null}
-                      onToggleSelect={() => setSelectedIds((prev) => {
-                        const nextSet = new Set(prev);
-                        if (nextSet.has(place.id)) nextSet.delete(place.id); else nextSet.add(place.id);
-                        return nextSet;
-                      })}
-                      getDayLabel={getDayLabel}
-                      onShowReview={(mode) => props.onShowReview(stripHtml(place.title), mode)}
-                      onHighlight={(on) => props.onHighlightPlace(on ? place : null)}
-                      onChangeDay={(day) => changePlaceDay(place.id, day)}
-                      onToggleDayCopy={(day) => toggleDayCopy(place, day)}
-                      onRemove={() => (placeDay !== 0 ? applyEdit((list) => removeStop(list, place.id)) : deleteStorage(place))}
-                      onUpdate={(fields) => props.onUpdatePlace(place.id, fields)}
-                      onReact={(emoji) => props.onReact(place.id, emoji)}
-                      onOpenSimilar={() => setSimilarFor(place)}
-                      onUploadPhoto={(file) => props.onUploadPhoto(place.id, file)}
-                      onMoveUp={draggable && !isStorageTab && canMove(idx, -1) ? () => moveBy(idx, -1) : undefined}
-                      onMoveDown={draggable && !isStorageTab && canMove(idx, 1) ? () => moveBy(idx, 1) : undefined}
-                      justMoved={movedId === place.id}
-                      onMoveSettled={() => setMovedId(null)}
-                    />
+                    {renderCard(place)}
                     {connectsToNext && (
                       <LegConnector
                         from={place}
