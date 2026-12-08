@@ -17,7 +17,7 @@ import type { ReviewMode } from './ReviewPanel';
 import { stripHtml } from '@/lib/utils';
 import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
 import { mainStopNumbers, optimizeDayStops, planBDetours, repeatTags, stopTimeLabel, type PlanBDetour, type RepeatTag } from '@/lib/dayPlan';
-import { dayRows, isMainStop, isStop, mainStops, mainStopsByDay, memoOf, whereIs } from '@/lib/places';
+import { dayRows, isStop, mainStops, mainStopsByDay, memoOf, whereIs } from '@/lib/places';
 import { daysToShow, insertCopyAt, moveRowTo, positionInDay, removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
@@ -34,6 +34,7 @@ import LegConnector from './course/LegConnector';
 import PlaceCard, { type PlaceCardVariant } from './course/PlaceCard';
 import MoveSheet, { type MoveSheetMode } from './course/MoveSheet';
 import OrderEditList from './course/OrderEditList';
+import DaySection from './course/DaySection';
 import ExportSection from './course/ExportSection';
 import SimilarPlacesModal from './course/SimilarPlacesModal';
 import StoragePicker from './course/StoragePicker';
@@ -321,6 +322,47 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     ];
   };
 
+  const renderLeg = (from: CoursePlace, to: CoursePlace, branches: React.ReactNode | null) => (
+    <LegConnector
+      from={from}
+      to={to}
+      leg={legByFrom.get(from.id) ?? null}
+      transitMode={transitMode}
+      estimatedMinutes={timelines.get(from.day ?? 0)?.get(from.id)?.travelNext}
+      onFocus={props.onFocusLeg}
+      branches={branches}
+    />
+  );
+
+  const dayHeader = (day: number) => {
+    const startProps = dayStartProps(day);
+    return (
+      <div className="cb-day-divider">
+        <span className="cb-day-divider-label">📅 {getDayLabel(day)}</span>
+        <span className="cb-day-divider-line" />
+        {startProps && (
+          <span className="cb-day-divider-start">
+            <span aria-hidden="true">🕐</span>
+            <DayStartSelect {...startProps} />
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  /** One day's stops with 플랜B branches; the 전체 tab gives each day a header when there are several */
+  const renderDay = (day: number, withHeader: boolean) => (
+    <DaySection
+      key={day}
+      rows={dayRows(places, day)}
+      detours={dayInfo.get(day)?.detours ?? new Map()}
+      header={withHeader ? dayHeader(day) : undefined}
+      renderStop={renderCard}
+      renderPlanB={renderCard}
+      renderLeg={renderLeg}
+    />
+  );
+
   const renderCard = (place: CoursePlace) => {
     const day = place.day ?? 0;
     const variant: PlaceCardVariant = day === 0 ? 'storage' : place.isHold ? 'planB' : 'stop';
@@ -479,51 +521,11 @@ export default function CourseBuilder(props: CourseBuilderProps) {
             />
           ) : (
           <div className="cb-place-list">
-            {(() => {
-              const seenDays = new Set<number>();
-              return filteredPlaces.map((place, idx) => {
-                const placeDay = place.day ?? 0;
-                const showDayHeader = isMultiDay && activeDayTab === 'all' && !seenDays.has(placeDay);
-                if (showDayHeader) seenDays.add(placeDay);
-                // Legs join main stops only; 플랜B rows sit between them without a leg
-                const next = isMainStop(place)
-                  ? filteredPlaces.slice(idx + 1).find((p) => (p.day ?? 0) === placeDay && isMainStop(p))
-                  : undefined;
-                const connectsToNext = !isStorageTab && !!next;
-                const timeline = timelines.get(placeDay)?.get(place.id);
-
-                return (
-                  <React.Fragment key={place.id}>
-                    {showDayHeader && (() => {
-                      const startProps = dayStartProps(placeDay);
-                      return (
-                        <div className="cb-day-divider" style={{ marginTop: idx === 0 ? 0 : 20 }}>
-                          <span className="cb-day-divider-label">📅 {getDayLabel(placeDay)}</span>
-                          <span className="cb-day-divider-line" />
-                          {startProps && (
-                            <span className="cb-day-divider-start">
-                              <span aria-hidden="true">🕐</span>
-                              <DayStartSelect {...startProps} />
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
-                    {renderCard(place)}
-                    {connectsToNext && (
-                      <LegConnector
-                        from={place}
-                        to={next}
-                        leg={legByFrom.get(place.id) ?? null}
-                        transitMode={transitMode}
-                        estimatedMinutes={timeline?.travelNext}
-                        onFocus={props.onFocusLeg}
-                      />
-                    )}
-                  </React.Fragment>
-                );
-              });
-            })()}
+            {isStorageTab
+              ? filteredPlaces.map((place) => <React.Fragment key={place.id}>{renderCard(place)}</React.Fragment>)
+              : activeDayTab === 'all'
+                ? shownDays.map((day) => renderDay(day, shownDays.length > 1))
+                : renderDay(activeDayTab, false)}
           </div>
           )}
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { TRANSIT_MODE_ICONS, type CoursePlace, type DirectionLeg, type LngLatPath, type RouteSegment, type TransitMode } from '@/lib/types';
 import { formatDistance, formatDuration, readableTextOn } from '@/lib/utils';
 import { formatWon } from '@/lib/timeline';
@@ -16,6 +16,8 @@ interface LegConnectorProps {
   estimatedMinutes?: number;
   /** Zoom the map to this leg */
   onFocus?: (path: LngLatPath) => void;
+  /** 플랜B cards hanging off this leg (├┄┄ Ⓑ) */
+  branches?: ReactNode;
 }
 
 const SEGMENT_ICONS: Record<RouteSegment['kind'], string> = {
@@ -38,7 +40,7 @@ export function LineChip({ segment }: { segment: RouteSegment }) {
 }
 
 /** Between two places of the same day: how to get there (real route or estimate) and a Naver Map link. */
-export default function LegConnector({ from, to, leg, transitMode, estimatedMinutes, onFocus }: LegConnectorProps) {
+export default function LegConnector({ from, to, leg, transitMode, estimatedMinutes, onFocus, branches }: LegConnectorProps) {
   const [open, setOpen] = useState(false);
   const icon = TRANSIT_MODE_ICONS[transitMode];
   const real = leg && !leg.estimated ? leg : null;
@@ -131,6 +133,8 @@ export default function LegConnector({ from, to, leg, transitMode, estimatedMinu
           {(real.transfers ?? 0) > 0 && <li className="cb-leg-step-meta">환승 {real.transfers}회</li>}
         </ol>
       )}
+
+      {branches && <div className="dp-branch-group">{branches}</div>}
     </div>
   );
 }
