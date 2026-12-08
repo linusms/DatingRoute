@@ -269,7 +269,8 @@ export default function HomePage() {
                 transitMode={transitMode}
                 onChangeTransitMode={handleChangeTransitMode}
                 onCreateRoute={handleCreateRoute}
-                onApplyPlaces={session.applyPlaces}
+                onEditPlaces={session.editPlaces}
+                onUpdateMemo={session.updateMemo}
                 onAddPlaces={addPlaces}
                 onRemovePlace={session.removePlace}
                 onUpdatePlace={session.updatePlace}

@@ -49,6 +49,10 @@ interface PlaceCardProps {
   onToggleDayCopy: (day: number) => void;
   onRemove: () => void;
   onUpdate: (fields: PlaceUpdatableFields) => void;
+  /** The memo to show (shared by every row of the same place) */
+  memo: string;
+  /** Saves the memo to every row of the same place */
+  onUpdateMemo: (memo: string) => void;
   onReact: (emoji: string | null) => void;
   onOpenSimilar: () => void;
   onUploadPhoto: (file: Blob | null) => Promise<void>;
@@ -66,13 +70,13 @@ export default function PlaceCard(props: PlaceCardProps) {
     assignedDays, isConfirmed, timeline, dayDate, isToday, currentUserId, members, drag,
   } = props;
   const [expanded, setExpanded] = useState(false);
-  const [memo, setMemo] = useState(place.memo || '');
+  const [memo, setMemo] = useState(props.memo);
 
-  // Re-sync the draft when the server copy changes (another member edited)
-  const [syncedMemo, setSyncedMemo] = useState(place.memo || '');
-  if ((place.memo || '') !== syncedMemo) {
-    setSyncedMemo(place.memo || '');
-    setMemo(place.memo || '');
+  // Re-sync the draft when the shared memo changes (another member edited)
+  const [syncedMemo, setSyncedMemo] = useState(props.memo);
+  if (props.memo !== syncedMemo) {
+    setSyncedMemo(props.memo);
+    setMemo(props.memo);
   }
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -126,7 +130,6 @@ export default function PlaceCard(props: PlaceCardProps) {
 
           <div className="cb-badges">
             {isConfirmed && <span className="cb-badge love">💖 모두 찜</span>}
-            {place.isHold && <span className="cb-badge hold">보류됨</span>}
             {closed && <span className="cb-badge warn">⚠️ 휴무일일 수 있어요</span>}
           </div>
 
@@ -158,7 +161,7 @@ export default function PlaceCard(props: PlaceCardProps) {
             </div>
           )}
 
-          {!expanded && place.memo && <div className="cb-place-memo-preview">📝 {place.memo}</div>}
+          {!expanded && props.memo && <div className="cb-place-memo-preview">📝 {props.memo}</div>}
         </div>
 
         {!isSelectMode && (
@@ -246,7 +249,7 @@ export default function PlaceCard(props: PlaceCardProps) {
                   value={memo}
                   placeholder="예) 창가 자리 예약, 시그니처 메뉴 꼭 먹기"
                   onChange={(e) => setMemo(e.target.value)}
-                  onBlur={() => { if (memo !== (place.memo || '')) props.onUpdate({ memo }); }}
+                  onBlur={() => { if (memo !== props.memo) props.onUpdateMemo(memo); }}
                 />
               </label>
               <div className="cb-detail-actions">

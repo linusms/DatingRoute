@@ -13,8 +13,9 @@ import type {
 } from '@/lib/types';
 import { useSessionSync, type RemoteEventMeta } from '@/lib/useSessionSync';
 import { decodeCourseFromUrl } from '@/lib/courseStorage';
-import { apiFetch, newPlaceId } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { diffPlaces, routeKey, type PlaceOps } from '@/lib/placeOps';
+import { addPlacesTo, replaceWith, setMemo } from '@/lib/placeEdits';
 import { sanitizeSchedule } from '@/lib/schedule';
 import { stripHtml } from '@/lib/utils';
 
@@ -259,45 +260,42 @@ export function useCourseSession({ setActiveTab, showToastMsg, clearDirections, 
     if (sid && hasOps) enqueue(() => sendOps(sid, ops));
   }, [commitPlaces, enqueue, sendOps, setIsRouteCreated]);
 
-  /** Adds places (deduplicated by title within the same day). Returns how many were added. */
-  const addPlaces = useCallback((inputs: NewPlaceInput[], options: { day?: number; silent?: boolean } = {}) => {
-    const prev = coursePlacesRef.current;
-    const user = currentUserRef.current;
-    const toAdd: CoursePlace[] = [];
-    for (const input of inputs) {
-      const day = options.day ?? input.day ?? 0;
-      const title = stripHtml(input.title);
-      const duplicate = [...prev, ...toAdd].some((p) => stripHtml(p.title) === title && (p.day ?? 0) === day);
-      if (duplicate) continue;
-      toAdd.push({
-        id: newPlaceId(),
-        title,
-        category: input.category || '',
-        address: input.address || '',
-        roadAddress: input.roadAddress || '',
-        mapx: Number(input.mapx) || 0,
-        mapy: Number(input.mapy) || 0,
-        link: input.link || '',
-        description: input.description || '',
-        order: 0,
-        memo: '',
-        day,
-        reactions: {},
-        addedBy: user?.nickname || '',
-        stayMinutes: input.stayMinutes ?? null,
-      });
-    }
-    if (toAdd.length === 0) {
-      if (!options.silent) showToastMsg('이미 코스에 추가된 장소입니다');
+  /**
+   * Applies an edit to the latest list (coursePlacesRef), never a stale render's copy, so quick
+   * repeated taps build on each other. An edit that returns the same array changes nothing.
+   */
+  const editPlaces = useCallback((edit: (list: CoursePlace[], addedBy: string) => CoursePlace[]) => {
+    const list = coursePlacesRef.current;
+    const next = edit(list, currentUserRef.current?.nickname || '');
+    if (next !== list) applyPlaces(next);
+  }, [applyPlaces]);
+
+  /**
+   * Adds places to 보관함 (day 0) or the end of Day N (see addPlacesTo: a stop also gets a 보관함
+   * row, and a place already on that day is skipped unless allowRepeat). Returns how many were added.
+   */
+  const addPlaces = useCallback((inputs: NewPlaceInput[], options: { day?: number; silent?: boolean; allowRepeat?: boolean } = {}) => {
+    const day = options.day ?? inputs[0]?.day ?? 0;
+    const { next, added } = addPlacesTo(
+      coursePlacesRef.current, inputs, { day, allowRepeat: options.allowRepeat }, currentUserRef.current?.nickname || ''
+    );
+    const where = day > 0 ? `Day ${day}` : '보관함';
+    if (added.length === 0) {
+      if (!options.silent) showToastMsg(`이미 ${where}에 있어요`);
       return 0;
     }
-    applyPlaces([...prev, ...toAdd]);
+    applyPlaces(next);
     if (!options.silent) {
-      const where = (options.day ?? inputs[0]?.day ?? 0) > 0 ? `Day ${options.day ?? inputs[0]?.day}에` : '보관함에';
-      showToastMsg(toAdd.length === 1 ? `"${toAdd[0].title}" ${where} 담았어요` : `${toAdd.length}곳을 ${where} 담았어요`);
+      const verb = day > 0 ? '넣었어요' : '담았어요';
+      showToastMsg(added.length === 1 ? `"${added[0].title}" ${where}에 ${verb}` : `${added.length}곳을 ${where}에 ${verb}`);
     }
-    return toAdd.length;
+    return added.length;
   }, [applyPlaces, showToastMsg]);
+
+  /** Writes one memo to every row of the same place (보관함 and all its stops). */
+  const updateMemo = useCallback((id: string, memo: string) => {
+    editPlaces((list) => setMemo(list, id, memo));
+  }, [editPlaces]);
 
   const removePlace = useCallback((id: string) => {
     applyPlaces(coursePlacesRef.current.filter((p) => p.id !== id));
@@ -319,35 +317,13 @@ export function useCourseSession({ setActiveTab, showToastMsg, clearDirections, 
     }));
   }, [applyPlaces]);
 
-  /** Replaces a place in the same position and day (used by "비슷한 곳"). */
+  /** "비슷한 곳으로 바꾸기": a stop keeps its day, slot and 플랜B flag (see replaceWith). */
   const replacePlace = useCallback((id: string, input: NewPlaceInput) => {
-    const list = coursePlacesRef.current;
-    const old = list.find((p) => p.id === id);
+    const old = coursePlacesRef.current.find((p) => p.id === id);
     if (!old) return;
-    const replacement: CoursePlace = {
-      ...old,
-      id: newPlaceId(),
-      title: stripHtml(input.title),
-      category: input.category || '',
-      address: input.address || '',
-      roadAddress: input.roadAddress || '',
-      mapx: Number(input.mapx) || 0,
-      mapy: Number(input.mapy) || 0,
-      link: input.link || '',
-      description: input.description || '',
-      memo: '',
-      reactions: {},
-      stayMinutes: null,
-      cost: null,
-      visitedAt: null,
-      rating: null,
-      review: '',
-      photoUrl: null,
-      addedBy: currentUserRef.current?.nickname || '',
-    };
-    applyPlaces(list.map((p) => (p.id === id ? replacement : p)));
-    showToastMsg(`"${stripHtml(old.title)}" → "${replacement.title}"로 바꿨어요`);
-  }, [applyPlaces, showToastMsg]);
+    editPlaces((list, addedBy) => replaceWith(list, id, input, addedBy));
+    showToastMsg(`"${stripHtml(old.title)}" → "${stripHtml(input.title)}"로 바꿨어요`);
+  }, [editPlaces, showToastMsg]);
 
   const uploadPhoto = useCallback(async (placeId: string, file: Blob | null) => {
     const sid = sessionIdRef.current;
@@ -624,7 +600,9 @@ export function useCourseSession({ setActiveTab, showToastMsg, clearDirections, 
     sessionInvalidated,
     isConnected,
     applyPlaces,
+    editPlaces,
     addPlaces,
+    updateMemo,
     removePlace,
     updatePlace,
     setReaction,

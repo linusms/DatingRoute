@@ -17,8 +17,8 @@ import type { ReviewMode } from './ReviewPanel';
 import { stripHtml } from '@/lib/utils';
 import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
 import { optimizeDayStops } from '@/lib/dayPlan';
-import { dayRows, isMainStop, mainStops, mainStopsByDay } from '@/lib/places';
-import { withDayOrder } from '@/lib/placeEdits';
+import { dayRows, isMainStop, mainStops, mainStopsByDay, memoOf, samePlace, whereIs } from '@/lib/places';
+import { moveRowTo, removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
@@ -46,8 +46,10 @@ interface CourseBuilderProps {
   transitMode: TransitMode;
   onChangeTransitMode: (mode: TransitMode) => void;
   onCreateRoute: () => void;
-  onApplyPlaces: (list: CoursePlace[]) => void;
-  onAddPlaces: (inputs: NewPlaceInput[], options?: { day?: number; silent?: boolean }) => number;
+  /** Applies an edit to the latest place list (see useCourseSession.editPlaces) */
+  onEditPlaces: (edit: (list: CoursePlace[], addedBy: string) => CoursePlace[]) => void;
+  onUpdateMemo: (id: string, memo: string) => void;
+  onAddPlaces: (inputs: NewPlaceInput[], options?: { day?: number; silent?: boolean; allowRepeat?: boolean }) => number;
   onRemovePlace: (id: string) => void;
   onUpdatePlace: (id: string, fields: PlaceUpdatableFields) => void;
   onReact: (id: string, emoji: string | null) => void;
@@ -74,7 +76,7 @@ interface CourseBuilderProps {
 export default function CourseBuilder(props: CourseBuilderProps) {
   const {
     places, directions, isRouteCreated, transitMode, schedule, members, currentUserId,
-    activeDayTab, setActiveDayTab, onApplyPlaces, onShowToast,
+    activeDayTab, setActiveDayTab, onShowToast,
   } = props;
 
   const [isSelectMode, setIsSelectMode] = useState(false);
@@ -100,13 +102,8 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   /* ─────────── Derived data ─────────── */
 
-  const sameTitle = (a: CoursePlace, b: CoursePlace) => stripHtml(a.title) === stripHtml(b.title);
-
   const isConfirmed = (p: CoursePlace) =>
     members.length >= 2 && members.every((m) => p.reactions?.[m.userId] === '❤️');
-
-  const assignedDaysOf = (p: CoursePlace) =>
-    Array.from(new Set(places.filter((o) => (o.day ?? 0) > 0 && sameTitle(o, p)).map((o) => o.day as number))).sort((a, b) => a - b);
 
   // A route computed for another mode (e.g. while the new one loads) is not shown
   const route = isRouteCreated && directions && directions.mode === transitMode ? directions : null;
@@ -134,8 +131,9 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     }
     if (activeDayTab === 0) {
       const storage = places.filter((p) => (p.day ?? 0) === 0 && (!lovedOnly || isConfirmed(p)));
-      const assigned = (p: CoursePlace) => places.some((o) => (o.day ?? 0) > 0 && sameTitle(o, p));
-      return storage.sort((a, b) => Number(assigned(a)) - Number(assigned(b)));
+      // Places on no day yet come first
+      const placed = (p: CoursePlace) => whereIs(places, p).days.length > 0;
+      return storage.sort((a, b) => Number(placed(a)) - Number(placed(b)));
     }
     return places.filter((p) => (p.day ?? 0) === activeDayTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,28 +186,24 @@ export default function CourseBuilder(props: CourseBuilderProps) {
    * Editing stays open while a route is shown. An edit that changes a day's stops resets the
    * route (useCourseSession.applyPlaces), so say why the lines disappeared.
    */
-  const applyEdit = (next: CoursePlace[]) => {
-    if (isRouteCreated && routeKey(next) !== routeKey(places)) {
-      onShowToast('코스가 바뀌어 경로가 초기화됐어요. ‘경로 생성’을 다시 눌러주세요');
-    }
-    onApplyPlaces(next);
+  const applyEdit = (edit: (list: CoursePlace[], addedBy: string) => CoursePlace[]) => {
+    props.onEditPlaces((list, addedBy) => {
+      const next = edit(list, addedBy);
+      if (isRouteCreated && next !== list && routeKey(next) !== routeKey(list)) {
+        onShowToast('코스가 바뀌어 경로가 초기화됐어요. ‘경로 생성’을 다시 눌러주세요');
+      }
+      return next;
+    });
   };
 
   const changePlaceDay = (placeId: string, newDay: number) => {
-    const place = places.find((p) => p.id === placeId);
-    if (!place) return;
-    if (newDay === 0 && places.some((p) => (p.day ?? 0) === 0 && sameTitle(p, place))) {
-      // The storage already has this place: the day copy is just removed
-      applyEdit(places.filter((p) => p.id !== placeId));
-      return;
-    }
-    applyEdit(places.map((p) => (p.id === placeId ? { ...p, day: newDay } : p)));
+    applyEdit((list) => (newDay === 0 ? removeStop(list, placeId) : moveRowTo(list, placeId, newDay, null)));
   };
 
   const toggleDayCopy = (place: CoursePlace, day: number) => {
-    const copy = places.find((p) => p.day === day && sameTitle(p, place));
+    const copy = places.find((p) => p.day === day && samePlace(p, place));
     if (copy) {
-      props.onRemovePlace(copy.id);
+      applyEdit((list) => removeStop(list, copy.id));
       onShowToast(`"${stripHtml(place.title)}" Day ${day}에서 뺐어요`);
     } else {
       props.onAddPlaces([place], { day });
@@ -228,7 +222,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
       next = [...places.filter((p) => (p.day ?? 0) !== activeDayTab), ...newFiltered.map((p) => ({ ...p, day: activeDayTab }))];
     }
     next.sort((a, b) => (a.day ?? 0) - (b.day ?? 0));
-    applyEdit(next);
+    applyEdit(() => next);
   };
 
   /** Moves a card one step within its day (the touch alternative to drag & drop). */
@@ -248,14 +242,15 @@ export default function CourseBuilder(props: CourseBuilderProps) {
 
   const optimizeDay = () => {
     if (typeof activeDayTab !== 'number' || activeDayTab === 0) return;
-    if (mainStops(places, activeDayTab).length < 3) return;
-    onApplyPlaces(withDayOrder(places, activeDayTab, optimizeDayStops(dayRows(places, activeDayTab))));
+    const day = activeDayTab;
+    if (mainStops(places, day).length < 3) return;
+    props.onEditPlaces((list) => withDayOrder(list, day, optimizeDayStops(dayRows(list, day))));
     onShowToast(isRouteCreated ? '가까운 순서로 정리했어요. ‘경로 생성’을 다시 눌러주세요' : '가까운 순서로 동선을 정리했어요');
   };
 
   const autoDistribute = () => {
     if (dayCount < 2) return;
-    onApplyPlaces(autoDistributePlaces(places, dayCount));
+    props.onEditPlaces((list, addedBy) => autoDistributePlaces(list, dayCount, addedBy));
     onShowToast('보관함 장소를 날짜별로 나눴어요');
   };
 
@@ -263,29 +258,29 @@ export default function CourseBuilder(props: CourseBuilderProps) {
     if (activeDayTab === 0) return;
     const message = activeDayTab === 'all' ? '모든 일정을 보관함으로 되돌리시겠습니까?' : '이 일정의 장소들을 보관함으로 되돌리시겠습니까?';
     if (!confirm(message)) return;
-    const inScope = (p: CoursePlace) => (activeDayTab === 'all' ? (p.day ?? 0) !== 0 : p.day === activeDayTab);
-    // Day copies whose title is already in storage are removed; others move back to storage
-    const next: CoursePlace[] = [];
-    for (const p of places) {
-      if (!inScope(p)) next.push(p);
-      else if (!next.some((o) => (o.day ?? 0) === 0 && sameTitle(o, p)) && !places.some((o) => (o.day ?? 0) === 0 && sameTitle(o, p))) {
-        next.push({ ...p, day: 0 });
-      }
-    }
-    onApplyPlaces(next);
+    const scope = activeDayTab;
+    applyEdit((list) => resetDaysTo(list, scope));
   };
 
   const deleteSelected = () => {
-    if (!confirm(`선택한 장소 ${selectedIds.size}개를 삭제하시겠습니까?`)) return;
-    onApplyPlaces(places.filter((p) => !selectedIds.has(p.id)));
+    const ids = [...selectedIds];
+    // Deleting from 보관함 takes the place off the schedule too, so 보관함 keeps every scheduled place
+    const scheduled = places.filter((p) => selectedIds.has(p.id) && whereIs(places, p).days.length > 0).length;
+    const extra = scheduled > 0 ? ` 일정에 있는 ${scheduled}곳도 함께 빠져요.` : '';
+    if (!confirm(`선택한 장소 ${ids.length}개를 삭제하시겠습니까?${extra}`)) return;
+    applyEdit((list) => removeStorageEntries(list, ids));
     setSelectedIds(new Set());
     setIsSelectMode(false);
   };
 
-  const toggleHoldSelected = () => {
-    onApplyPlaces(places.map((p) => (selectedIds.has(p.id) ? { ...p, isHold: !p.isHold } : p)));
-    setSelectedIds(new Set());
-    setIsSelectMode(false);
+  /** Deletes a 보관함 place; when it is on the schedule, asks first and takes it off the schedule too. */
+  const deleteStorage = (place: CoursePlace) => {
+    const { days } = whereIs(places, place);
+    if (days.length > 0) {
+      const dayText = days.map((d) => `Day ${d}`).join(', ');
+      if (!confirm(`'${stripHtml(place.title)}'은 ${dayText} 일정에도 있어요. 일정에서도 함께 뺄까요?`)) return;
+    }
+    applyEdit((list) => removeStorageEntries(list, [place.id]));
   };
 
   const menuItems = [
@@ -376,7 +371,6 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                 {isSelectMode ? (
                   <>
                     <button className="cb-chip-btn danger" onClick={deleteSelected} disabled={selectedIds.size === 0}>선택 삭제</button>
-                    <button className="cb-chip-btn" onClick={toggleHoldSelected} disabled={selectedIds.size === 0}>보류/해제</button>
                     <button className="cb-chip-btn" onClick={() => { setIsSelectMode(false); setSelectedIds(new Set()); }}>취소</button>
                   </>
                 ) : (
@@ -430,7 +424,9 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                       dayCount={dayCount}
                       isSelectMode={isSelectMode}
                       isSelected={selectedIds.has(place.id)}
-                      assignedDays={isStorageTab ? assignedDaysOf(place) : []}
+                      assignedDays={isStorageTab ? whereIs(places, place).days : []}
+                      memo={memoOf(places, place)}
+                      onUpdateMemo={(memo) => props.onUpdateMemo(place.id, memo)}
                       isConfirmed={isConfirmed(place)}
                       timeline={timeline}
                       dayDate={dateOfDay(schedule, placeDay)}
@@ -456,7 +452,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                       onHighlight={(on) => props.onHighlightPlace(on ? place : null)}
                       onChangeDay={(day) => changePlaceDay(place.id, day)}
                       onToggleDayCopy={(day) => toggleDayCopy(place, day)}
-                      onRemove={() => (placeDay !== 0 ? changePlaceDay(place.id, 0) : props.onRemovePlace(place.id))}
+                      onRemove={() => (placeDay !== 0 ? applyEdit((list) => removeStop(list, place.id)) : deleteStorage(place))}
                       onUpdate={(fields) => props.onUpdatePlace(place.id, fields)}
                       onReact={(emoji) => props.onReact(place.id, emoji)}
                       onOpenSimilar={() => setSimilarFor(place)}

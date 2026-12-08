@@ -5,6 +5,7 @@ import type { Place, CoursePlace } from '@/lib/types';
 import { stripHtml, katechToWgs84 } from '@/lib/utils';
 import type { ReviewMode } from './ReviewPanel';
 import PlaceLinks from './PlaceLinks';
+import { whereIs } from '@/lib/places';
 
 interface SearchPanelProps {
   coursePlaces?: CoursePlace[];
@@ -220,7 +221,7 @@ export default function SearchPanel({
                     onShowSummary={() => onShowReview(stripHtml(place.title), 'summary')}
                   />
                   {(() => {
-                    const isAlreadyAdded = coursePlaces.some(p => stripHtml(p.title) === stripHtml(place.title) && (p.day ?? 0) === 0);
+                    const isAlreadyAdded = whereIs(coursePlaces, place).inStorage;
                     return (
                       <button
                         className="btn btn-primary search-add-btn"
