@@ -968,6 +968,9 @@
 .share-page-cat { font-size: 12px; color: var(--color-text-tertiary); }
 .share-page-leg { display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 22px; font-size: 12px; color: var(--color-text-secondary); }
 .share-page-leg a { color: var(--color-accent-primary); font-weight: 600; text-decoration: none; }
+.share-page-planb { display: flex; align-items: center; gap: 8px; margin-left: 13px; padding: 4px 0 4px 18px; border-left: 2px dashed var(--color-border); font-size: 13px; color: var(--color-text-secondary); }
+.share-page-planb a { color: var(--color-text-primary); font-weight: 600; text-decoration: none; }
+.share-page-planb-badge { padding: 1px 6px; border: 1.5px dashed var(--color-text-tertiary); border-radius: 6px; font-size: 11px; font-weight: 700; color: var(--color-text-secondary); }
 .share-page-cta { margin-top: 32px; text-align: center; }
 .share-page-cta .btn { padding: 12px 28px; font-size: 15px; text-decoration: none; }
 .share-page-cta p { margin-top: 10px; font-size: 13px; color: var(--color-text-secondary); }

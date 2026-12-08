@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og';
 import { getSharedCourse } from '@/lib/db';
 import { stripHtml } from '@/lib/utils';
+import { isMainStop } from '@/lib/places';
 
 export const alt = 'DatingRoute 데이트 코스';
 export const size = { width: 1200, height: 630 };
@@ -28,7 +29,8 @@ export default async function Image({ params }: { params: Promise<{ shareId: str
   const { shareId } = await params;
   const course = await getSharedCourse(shareId);
   const name = course?.name || 'DatingRoute 데이트 코스';
-  const dayPlaces = course ? course.places.filter((p) => (p.day ?? 0) > 0) : [];
+  // Main stops only: 플랜B is not counted or listed
+  const dayPlaces = course ? course.places.filter(isMainStop) : [];
   const titles = (dayPlaces.length > 0 ? dayPlaces : course?.places ?? []).map((p) => stripHtml(p.title)).slice(0, 5);
   const dateText = course?.schedule?.startDate ? course.schedule.startDate.replace(/-/g, '.') : '';
 
