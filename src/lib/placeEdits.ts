@@ -1,6 +1,7 @@
 import type { CoursePlace, NewPlaceInput } from './types';
 import { stripHtml } from './utils';
 import { dayRows, isStop, samePlace, storageEntryOf } from './places';
+import { returnTarget } from './dayPlan';
 
 /*
  * Course list edits as pure functions: each takes the whole list and returns the next one,
@@ -243,4 +244,15 @@ export function positionInDay(places: CoursePlace[], rowId: string): number {
   const target = places.find((p) => p.id === rowId);
   if (!target) return 0;
   return dayRows(places, target.day ?? 0).findIndex((p) => p.id === rowId) + 1;
+}
+
+/**
+ * "↩ ○○로 돌아오기": adds the day's first stop again at the end, staying 0 minutes. Does nothing
+ * (same array) once the day already ends where it started, so a double tap adds one stop.
+ */
+export function withReturnStop(places: CoursePlace[], day: number, addedBy?: string): { next: CoursePlace[]; stop: CoursePlace | null } {
+  const target = returnTarget(dayRows(places, day));
+  if (!target) return { next: places, stop: null };
+  const stop = { ...makeRow(target, day, addedBy), stayMinutes: 0 };
+  return { next: placeAt(places, stop, day, null), stop };
 }

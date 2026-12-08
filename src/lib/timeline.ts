@@ -42,7 +42,8 @@ export function formatClock(minutes: number): string {
   return day > 0 ? `다음날 ${text}` : text;
 }
 
-function roundUp5(minutes: number): number {
+/** Rounds up to 5 minutes, at least 5. */
+export function roundUp5(minutes: number): number {
   return Math.max(5, Math.ceil(minutes / 5) * 5);
 }
 

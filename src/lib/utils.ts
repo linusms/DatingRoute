@@ -49,6 +49,20 @@ export function getWalkingTimeMs(distanceMeters: number): number {
 }
 
 /**
+ * Korean "to" particle for a place name: "호텔로", "서울숲으로", "서울로" (ㄹ takes 로).
+ * Names that do not end in Hangul get "(으)로".
+ */
+export function josaRo(word: string): string {
+  const text = word.trimEnd();
+  const last = text.charCodeAt(text.length - 1);
+  if (last >= 0xac00 && last <= 0xd7a3) {
+    const finalConsonant = (last - 0xac00) % 28;
+    return `${text}${finalConsonant === 0 || finalConsonant === 8 ? '로' : '으로'}`;
+  }
+  return `${text}(으)로`;
+}
+
+/**
  * Strip HTML tags from a string (for Naver search results).
  */
 export function stripHtml(html: string): string {

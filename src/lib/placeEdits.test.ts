@@ -17,6 +17,7 @@ import {
   sheetSlots,
   stepRow,
   withDayOrder,
+  withReturnStop,
 } from './placeEdits';
 
 describe('making rows', () => {
@@ -148,5 +149,17 @@ describe('moving', () => {
   it('withDayOrder reorders one day in place', () => {
     const list = [row('s', 'S'), ...day1];
     expect(withDayOrder(list, 1, [day1[2], day1[0], day1[1]]).map((x) => x.id)).toEqual(['s', 'c', 'a', 'b']);
+  });
+});
+
+describe('return stop', () => {
+  it('withReturnStop adds one 0-minute return stop even when tapped twice', () => {
+    const list = [row('h', 'H', 1, { stayMinutes: null }), row('a', 'A', 1)];
+    const once = withReturnStop(list, 1);
+    expect(once.stop).toMatchObject({ title: 'H', day: 1, stayMinutes: 0, isHold: false });
+    expect(once.next.filter((x) => x.day === 1).at(-1)!.id).toBe(once.stop!.id);
+    const twice = withReturnStop(once.next, 1);
+    expect(twice.stop).toBeNull();
+    expect(twice.next).toBe(once.next);
   });
 });
