@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FACILITY_ICONS, FACILITY_LABELS, type CoursePlace, type PlaceUpdatableFields, type RoomMember, type TransitMode } from '@/lib/types';
 import { parseCategoryToFacility, stripHtml } from '@/lib/utils';
-import { isLikelyClosed, stayMinutesOf } from '@/lib/timeline';
+import { isLikelyClosed } from '@/lib/hours';
+import { stayMinutesOf } from '@/lib/timeline';
 import { detourLabel, type RepeatTag } from '@/lib/dayPlan';
 import { naverRouteMode } from '@/lib/links';
 import { usePlaceInfo } from '@/hooks/usePlaceInfo';

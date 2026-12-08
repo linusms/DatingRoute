@@ -235,11 +235,30 @@ export interface AICourseDraft {
 }
 
 /* ---- Opening hours (TourAPI) ---- */
+/** Opening hours of one interval, in minutes from midnight (past 1440 when open after midnight) */
+export interface DayHours {
+  open: number;
+  close: number;
+  breaks?: { start: number; end: number }[];
+  lastOrder?: number;
+}
+
+/** Parsed TMAP hours. Weekday numbers match Date#getDay() (Sunday 0). */
+export interface WeekHours {
+  days: Partial<Record<number, DayHours[]>>;
+  closed: number[];
+}
+
 export interface PlaceInfo {
   found: boolean;
+  /** Readable hours: the TMAP [영업시간] text (one line per piece) or TourAPI's wording */
   hours?: string;
+  /** TourAPI rest-day wording */
   restDate?: string;
+  /** 'TMAP' | '한국관광공사' */
   source?: string;
+  /** Only when TMAP hours could be parsed */
+  week?: WeekHours;
 }
 
 /* ---- Users & Collaboration ---- */

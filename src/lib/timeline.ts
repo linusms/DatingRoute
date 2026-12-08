@@ -125,13 +125,6 @@ export function todayDayNumber(schedule: DateSchedule | null): number | null {
   return diff + 1;
 }
 
-/** True when a TourAPI "쉬는날" text mentions the weekday of the given date (e.g. "매주 월요일"). */
-export function isLikelyClosed(restDate: string | undefined, isoDate: string | null): boolean {
-  if (!restDate || !isoDate || /연중무휴|없음/.test(restDate)) return false;
-  const weekday = WEEKDAYS_KO[new Date(`${isoDate}T00:00:00`).getDay()];
-  return restDate.includes(`${weekday}요일`);
-}
-
 export function formatWon(value: number): string {
   return `${Math.round(value).toLocaleString('ko-KR')}원`;
 }
