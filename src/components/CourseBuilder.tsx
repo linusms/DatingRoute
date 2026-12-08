@@ -16,9 +16,9 @@ import type { NewPlaceInput } from '@/hooks/useCourseSession';
 import type { ReviewMode } from './ReviewPanel';
 import { stripHtml } from '@/lib/utils';
 import { autoDistributePlaces, hasUndistributed } from '@/lib/distribute';
-import { mainStopNumbers, optimizeDayStops, planBDetours, repeatTags, stopTimeLabel, type PlanBDetour, type RepeatTag } from '@/lib/dayPlan';
+import { mainStopNumbers, optimizeDayStops, planBDetours, repeatTags, returnTarget, stopTimeLabel, type PlanBDetour, type RepeatTag } from '@/lib/dayPlan';
 import { dayRows, isStop, mainStops, mainStopsByDay, memoOf, whereIs } from '@/lib/places';
-import { daysToShow, insertCopyAt, moveRowTo, positionInDay, removeStop, removeStorageEntries, resetDaysTo, withDayOrder } from '@/lib/placeEdits';
+import { daysToShow, insertCopyAt, moveRowTo, positionInDay, removeStop, removeStorageEntries, resetDaysTo, withDayOrder, withReturnStop } from '@/lib/placeEdits';
 import { routeKey } from '@/lib/placeOps';
 import { scheduleDayCount, withDayStartTime } from '@/lib/schedule';
 import { computeDayTimeline, dateOfDay, todayDayNumber, WEEKDAYS_KO, type TimelineEntry } from '@/lib/timeline';
@@ -37,7 +37,7 @@ import OrderEditList from './course/OrderEditList';
 import DaySection from './course/DaySection';
 import ExportSection from './course/ExportSection';
 import SimilarPlacesModal from './course/SimilarPlacesModal';
-import StoragePicker from './course/StoragePicker';
+import DayAddPanel from './course/DayAddPanel';
 
 interface CourseBuilderProps {
   places: CoursePlace[];
@@ -88,6 +88,10 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   const [similarFor, setSimilarFor] = useState<CoursePlace | null>(null);
   /** The open move sheet: which place, and whether it moves, repeats or comes in from 보관함 */
   const [sheet, setSheet] = useState<{ mode: MoveSheetMode; place: CoursePlace } | null>(null);
+  /** The day whose "＋ 장소 추가" panel is open (one at a time) */
+  const [addPanelDay, setAddPanelDay] = useState<number | null>(null);
+  /** An empty course opens its add panel right away */
+  const [emptyPanelOpen, setEmptyPanelOpen] = useState(true);
   /** 순서 편집 is on for this tab (switching tabs ends it) */
   const [orderEditTab, setOrderEditTab] = useState<'all' | number | null>(null);
   /** The card just moved, briefly highlighted so it is easy to follow */
@@ -223,6 +227,43 @@ export default function CourseBuilder(props: CourseBuilderProps) {
   /** Takes a stop off its day (보관함 keeps the place) */
   const removeFromDay = (id: string) => applyEdit((list) => removeStop(list, id));
 
+  /** Opening a day's add panel shows the 보관함 pins on the map; closing it hides them */
+  const setAddPanel = (day: number, open: boolean) => {
+    setAddPanelDay(open ? day : null);
+    props.setShowStoragePins(open);
+  };
+
+  /** Switching tabs closes the add panel */
+  const changeTab = (tab: 'all' | number) => {
+    if (addPanelDay !== null) setAddPanel(addPanelDay, false);
+    setActiveDayTab(tab);
+  };
+
+  /** "↩ ○○로 돌아오기": the day's first stop again at the end, staying 0 minutes */
+  const addReturn = (day: number) => {
+    const created: { id?: string } = {};
+    applyEdit((list, addedBy) => {
+      const { next, stop } = withReturnStop(list, day, addedBy);
+      created.id = stop?.id;
+      return next;
+    });
+    if (created.id) setMovedId(created.id);
+  };
+
+  const addPanel = (day: number, open: boolean, onOpenChange: (open: boolean) => void, showDayInLabel = false) => (
+    <DayAddPanel
+      day={day}
+      places={places}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnTo={returnTarget(dayRows(places, day))}
+      onAdd={(place, allowRepeat) => props.onAddPlaces([place], { day, allowRepeat })}
+      onAddReturn={() => addReturn(day)}
+      onHover={(id) => props.onHighlightPlace(id ? places.find((p) => p.id === id) ?? null : null)}
+      showDayInLabel={showDayInLabel}
+    />
+  );
+
   /** A slot picked in the move sheet: move the row there, or put a new stop there */
   const pickSlot = (day: number, beforeId: string | null) => {
     if (!sheet) return;
@@ -357,6 +398,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
       rows={dayRows(places, day)}
       detours={dayInfo.get(day)?.detours ?? new Map()}
       header={withHeader ? dayHeader(day) : undefined}
+      footer={addPanel(day, addPanelDay === day, (open) => setAddPanel(day, open), withHeader)}
       renderStop={renderCard}
       renderPlanB={renderCard}
       renderLeg={renderLeg}
@@ -430,15 +472,18 @@ export default function CourseBuilder(props: CourseBuilderProps) {
       <DateSchedulePicker schedule={schedule} onScheduleChange={props.onScheduleChange} />
 
       {places.length === 0 ? (
-        <div className="course-empty">
-          <div className="course-empty-icon">🗺️</div>
-          <h4>경로가 비어있어요</h4>
-          <p>
-            장소검색이나 AI 추천 탭에서 장소를 찾아
-            <br />
-            보관함에 담아보세요!
-          </p>
-        </div>
+        <>
+          <div className="course-empty">
+            <div className="course-empty-icon">🗺️</div>
+            <h4>경로가 비어있어요</h4>
+            <p>
+              아래에서 바로 찾아 넣거나,
+              <br />
+              장소검색·AI 추천 탭에서 담아보세요!
+            </p>
+          </div>
+          {addPanel(typeof activeDayTab === 'number' && activeDayTab > 0 ? activeDayTab : 1, emptyPanelOpen, setEmptyPanelOpen)}
+        </>
       ) : (
         <>
           <CourseActions
@@ -451,7 +496,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
           <DayTabs
             dayCount={dayCount}
             activeDayTab={activeDayTab}
-            onChange={setActiveDayTab}
+            onChange={changeTab}
             getDayLabel={getDayLabel}
             places={places}
             todayDay={todayDay}
@@ -494,7 +539,7 @@ export default function CourseBuilder(props: CourseBuilderProps) {
           )}
 
           {activeDayTab !== 0 && filteredPlaces.length === 0 && (
-            <div className="cb-muted cb-center cb-pad">이 날에 담긴 장소가 없어요. 아래에서 보관함 장소를 추가해보세요.</div>
+            <div className="cb-muted cb-center cb-pad">이 날에 담긴 장소가 없어요. 아래 ‘＋ 장소 추가’로 넣어보세요.</div>
           )}
 
           {canEditOrder && (
@@ -527,16 +572,6 @@ export default function CourseBuilder(props: CourseBuilderProps) {
                 ? shownDays.map((day) => renderDay(day, shownDays.length > 1))
                 : renderDay(activeDayTab, false)}
           </div>
-          )}
-
-          {typeof activeDayTab === 'number' && activeDayTab > 0 && (
-            <StoragePicker
-              open={props.showStoragePins}
-              onToggle={() => props.setShowStoragePins(!props.showStoragePins)}
-              places={places}
-              day={activeDayTab}
-              onPick={(p) => props.onAddPlaces([p], { day: activeDayTab })}
-            />
           )}
 
           <ExportSection
