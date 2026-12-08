@@ -1,0 +1,235 @@
+<style>
+  .app { --acc:#D96C5C; --d1:#D96C5C; --d2:#5D7A68; --txt:#1F2220; --sub:#6B7270; --ter:#9AA09D; --bd:#EAEAEA;
+    font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; background:#FCFCFC; color:var(--txt);
+    border:1px solid #d9d9d9; border-radius:16px; padding:12px; font-size:13px; line-height:1.45; text-align:left; }
+  .app * { box-sizing:border-box; }
+  .search { display:flex; align-items:center; gap:8px; border:1px solid var(--bd); background:#fff; border-radius:10px; padding:8px 10px; color:var(--txt); }
+  .search .ph { color:var(--ter); }
+  .target { margin-top:8px; display:flex; align-items:center; gap:8px; background:rgba(217,108,92,.08); border:1px solid rgba(217,108,92,.35); border-radius:10px; padding:7px 10px; font-size:12.5px; }
+  .target .sel { margin-left:auto; font-weight:700; color:var(--acc); border:1px solid rgba(217,108,92,.5); background:#fff; border-radius:8px; padding:2px 8px; }
+  .hint { font-size:11px; color:var(--ter); margin:4px 2px 0; }
+  .res { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:10px; margin-top:8px; }
+  .res .t { font-weight:700; font-size:14px; display:flex; gap:6px; align-items:baseline; }
+  .res .cat { font-size:11px; color:var(--acc); font-weight:600; }
+  .res .addr { font-size:12px; color:var(--sub); margin-top:2px; }
+  .row { display:flex; align-items:center; gap:5px; margin-top:7px; flex-wrap:wrap; }
+  .lc { border:1px solid var(--bd); border-radius:999px; padding:1px 8px; font-size:11px; color:#333; background:#fff; }
+  .btn { margin-left:auto; background:var(--acc); color:#fff; font-weight:700; border-radius:8px; padding:4px 10px; font-size:12px; white-space:nowrap; }
+  .btn.ghost { background:#fff; color:var(--sub); border:1px solid var(--bd); font-weight:600; }
+  .splitbtn { margin-left:auto; display:inline-flex; border-radius:8px; overflow:hidden; font-size:12px; font-weight:700; }
+  .splitbtn span { background:var(--acc); color:#fff; padding:4px 9px; }
+  .splitbtn span + span { border-left:1px solid rgba(255,255,255,.45); padding:4px 7px; }
+  .menu { margin:6px 0 0 auto; width:160px; background:#fff; border:1px solid var(--bd); border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,.12); font-size:12px; overflow:hidden; }
+  .menu div { padding:6px 10px; border-top:1px solid #F3F3F3; }
+  .menu div:first-child { border-top:0; }
+  .menu .on { color:var(--acc); font-weight:700; }
+  .where { font-size:11px; color:var(--d2); font-weight:600; }
+  /* day list bits */
+  .dayhead { display:flex; align-items:center; gap:8px; font-weight:700; font-size:13px; margin:2px 2px 8px; }
+  .dayhead .dot { width:10px; height:10px; border-radius:50%; background:var(--d1); }
+  .dayhead .dot.d2 { background:var(--d2); }
+  .dayhead .when { margin-left:auto; font-weight:500; color:var(--sub); font-size:12px; }
+  .pc { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:9px 8px 9px 9px; display:flex; gap:9px; align-items:center; }
+  .num { width:24px; height:24px; border-radius:50%; background:var(--d1); color:#fff; font-weight:700; font-size:11px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .num.d2 { background:var(--d2); }
+  .num.b { background:#fff; color:var(--d1); border:2px dashed var(--d1); }
+  .pc .t { font-weight:700; font-size:13.5px; flex:1; min-width:0; }
+  .pc .s { font-size:11.5px; color:var(--sub); font-weight:500; }
+  .more { color:var(--ter); font-size:15px; letter-spacing:1px; }
+  .leg { margin:0 0 0 20px; padding:5px 0 5px 15px; border-left:2px solid var(--d1); color:var(--sub); font-size:11.5px; }
+  .ret { margin-top:8px; border:1.5px dashed rgba(217,108,92,.55); color:var(--acc); border-radius:10px; padding:7px; text-align:center; font-size:12px; font-weight:600; background:#fff; }
+  .panel { margin-top:8px; background:#fff; border:1.5px solid rgba(217,108,92,.45); border-radius:12px; padding:10px; box-shadow:0 4px 14px rgba(217,108,92,.10); }
+  .panel .ph-title { display:flex; font-weight:700; font-size:13px; margin-bottom:8px; }
+  .panel .ph-title .x { margin-left:auto; color:var(--ter); font-weight:500; }
+  .grp { font-size:11px; color:var(--ter); font-weight:700; margin:10px 2px 4px; letter-spacing:.02em; }
+  .it { display:flex; align-items:center; gap:8px; padding:7px 4px; border-top:1px solid #F3F3F3; }
+  .it .n { flex:1; min-width:0; font-weight:600; font-size:13px; }
+  .it .n small { display:block; font-weight:500; color:var(--sub); font-size:11px; }
+  .pill { border-radius:8px; padding:3px 9px; font-size:11.5px; font-weight:700; white-space:nowrap; background:rgba(217,108,92,.1); color:var(--acc); }
+  .pill.again { background:#F2F2F2; color:var(--sub); }
+  /* move sheet */
+  .sheet { background:#fff; border-radius:16px 16px 12px 12px; border:1px solid var(--bd); box-shadow:0 -6px 20px rgba(0,0,0,.08); padding:10px 12px 12px; }
+  .grab { width:36px; height:4px; border-radius:2px; background:#DDD; margin:0 auto 8px; }
+  .sheet h4 { margin:0 0 6px; font-size:14px; }
+  .slot { margin:3px 0; border:1.5px dashed rgba(217,108,92,.45); color:var(--acc); border-radius:8px; text-align:center; font-size:11.5px; font-weight:700; padding:3px; background:rgba(217,108,92,.04); }
+  .line { display:flex; align-items:center; gap:8px; padding:4px 2px; font-size:12.5px; }
+  .line.cur { color:var(--ter); text-decoration:line-through; }
+  .sday { font-size:11.5px; font-weight:700; color:var(--sub); margin:10px 0 2px; display:flex; align-items:center; gap:6px; }
+  .sbtn { margin-top:10px; border:1px solid var(--bd); border-radius:10px; padding:7px; text-align:center; font-size:12px; color:var(--sub); }
+  /* edit mode */
+  .ebar { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .ebar .done { margin-left:auto; background:var(--acc); color:#fff; font-weight:700; border-radius:8px; padding:3px 12px; font-size:12px; }
+  .er { display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--bd); border-radius:10px; padding:6px 8px; margin:4px 0; }
+  .er .h { color:#C8C8C8; font-size:14px; }
+  .er .t { flex:1; font-weight:600; font-size:13px; }
+  .er .ud { display:flex; gap:4px; }
+  .er .ud span { width:24px; height:24px; border:1px solid var(--bd); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--sub); }
+  .er.hl { border-color:var(--acc); box-shadow:0 0 0 2px rgba(217,108,92,.18); }
+  .edivider { font-size:11.5px; font-weight:700; color:var(--sub); margin:10px 2px 2px; display:flex; align-items:center; gap:6px; }
+  .note { font-size:11px; color:var(--ter); margin-top:6px; }
+</style>
+
+<h2>② 장소 추가 · 옮기기</h2>
+<p class="subtitle">질문 1과 질문 2는 하나씩 골라 눌러주세요. 가운데 ‘제안’ 화면(하루 안에서 바로 추가)은 의견만 주시면 돼요. 공통으로 <b>Day에 넣은 장소는 보관함에도 자동으로 남아요.</b></p>
+
+<div class="section">
+  <div class="label">질문 1 — 검색 탭에서 바로 Day에 넣기</div>
+  <div class="cards">
+    <div class="card" data-choice="search-target" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="search">🔍 <span>성수 카페</span></div>
+          <div class="target">담을 곳 <span class="sel">Day 1 · 12/13 (토) ▾</span></div>
+          <div class="hint">코스 탭에서 보던 날이 자동으로 골라져요. 눌러서 보관함이나 다른 날로 바꿀 수 있어요.</div>
+          <div class="res">
+            <div class="t">대림창고 갤러리 컬럼 <span class="cat">카페</span></div>
+            <div class="addr">서울 성동구 성수이로 78</div>
+            <div class="row"><span class="lc">🗺️ 네이버맵</span><span class="lc">💬 후기</span><span class="lc">✨ AI 요약</span><span class="btn">＋ Day 1</span></div>
+          </div>
+          <div class="res">
+            <div class="t">블루보틀 성수카페 <span class="cat">카페</span></div>
+            <div class="addr">서울 성동구 아차산로 7 · <span class="where">✓ Day 1에 있음</span></div>
+            <div class="row"><span class="lc">🗺️ 네이버맵</span><span class="lc">💬 후기</span><span class="lc">✨ AI 요약</span><span class="btn ghost">담음</span></div>
+          </div>
+          <div class="res">
+            <div class="t">어니언 성수 <span class="cat">카페</span></div>
+            <div class="addr">서울 성동구 아차산로9길 8 · <span class="where">보관함에 있음</span></div>
+            <div class="row"><span class="lc">🗺️ 네이버맵</span><span class="lc">💬 후기</span><span class="lc">✨ AI 요약</span><span class="btn">＋ Day 1</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>A. 담을 곳을 위에서 한 번 고르기 (추천)</h3>
+        <p>결과마다 버튼은 하나만 있어요. 같은 날에 여러 곳을 넣을 때 한 번씩만 누르면 되고, 어디에 들어가는지 위에서 바로 보여요.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="search-split" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="search">🔍 <span>성수 카페</span></div>
+          <div class="res">
+            <div class="t">대림창고 갤러리 컬럼 <span class="cat">카페</span></div>
+            <div class="addr">서울 성동구 성수이로 78</div>
+            <div class="row"><span class="lc">🗺️ 네이버맵</span><span class="lc">💬 후기</span><span class="lc">✨ AI 요약</span><span class="splitbtn"><span>＋ Day 1</span><span>▾</span></span></div>
+            <div class="menu">
+              <div>보관함에만</div>
+              <div class="on">✓ Day 1 · 12/13 (토)</div>
+              <div>Day 2 · 12/14 (일)</div>
+              <div>Day 3 · 12/15 (월)</div>
+            </div>
+          </div>
+          <div class="res">
+            <div class="t">블루보틀 성수카페 <span class="cat">카페</span></div>
+            <div class="addr">서울 성동구 아차산로 7 · <span class="where">✓ Day 1에 있음</span></div>
+            <div class="row"><span class="lc">🗺️ 네이버맵</span><span class="lc">💬 후기</span><span class="lc">✨ AI 요약</span><span class="splitbtn"><span style="background:#B8B8B8">담음</span><span style="background:#B8B8B8">▾</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>B. 결과마다 날짜 고르는 버튼</h3>
+        <p>장소마다 다른 날로 바로 넣을 수 있어요. 대신 결과마다 버튼이 두 칸이라 화면이 조금 더 빽빽해요.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">제안 — 코스 탭에서 하루에 바로 추가 (탭 이동 없이)</div>
+  <div class="cards">
+    <div class="card" style="cursor:default">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="dayhead"><span class="dot"></span>Day 1 · 12/13 (토)<span class="when">10:00 – 14:10</span></div>
+          <div class="pc"><div class="num">1</div><div class="t">성수 스테이 호텔 🏨 <div class="s">10:00 출발</div></div><span class="more">⋯</span></div>
+          <div class="leg">🚇 18분</div>
+          <div class="pc"><div class="num">2</div><div class="t">블루보틀 성수카페 ☕ <div class="s">10:20–11:20</div></div><span class="more">⋯</span></div>
+          <div class="leg">🚶 12분</div>
+          <div class="pc"><div class="num">3</div><div class="t">서울숲 🌳 <div class="s">13:10–14:10</div></div><span class="more">⋯</span></div>
+          <div class="ret">↩ 성수 스테이 호텔로 돌아오기</div>
+          <div class="panel">
+            <div class="ph-title">Day 1에 장소 추가 <span class="x">✕</span></div>
+            <div class="search">🔍 <span class="ph">이름으로 찾기 (보관함 + 네이버 검색)</span></div>
+            <div class="grp">보관함</div>
+            <div class="it"><div class="n">어니언 성수 ☕<small>Day 2에 있음</small></div><span class="pill">＋ 추가</span></div>
+            <div class="it"><div class="n">디뮤지엄 🏛️<small>아직 일정에 없음</small></div><span class="pill">＋ 추가</span></div>
+            <div class="it"><div class="n">블루보틀 성수카페 ☕<small>이 날 2번째에 있음</small></div><span class="pill again">＋ 한 번 더</span></div>
+            <div class="grp">네이버 검색 결과 (검색하면 보여요)</div>
+            <div class="it"><div class="n">대림창고 갤러리 컬럼 ☕<small>서울 성동구 성수이로 78</small></div><span class="pill">＋ 추가</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>하루 맨 아래 ‘＋ 장소 추가’ 하나로 합치기</h3>
+        <p>지금의 ‘담은 장소 목록에서 추가’ 자리에 검색칸을 붙여서, 보관함에서 고르거나 새로 검색해 이 날 끝에 바로 넣어요. 이미 이 날에 있는 곳은 ‘한 번 더’로 다시 넣을 수 있어요. 첫 장소와 마지막 장소가 다르면 ‘↩ 돌아오기’ 버튼이 떠서 숙소 복귀를 한 번에 넣어요.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">질문 2 — 다른 날·다른 순서로 옮기기</div>
+  <div class="cards">
+    <div class="card" data-choice="move-sheet" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="sheet">
+            <div class="grab"></div>
+            <h4>‘디뮤지엄’을 어디로 옮길까요?</h4>
+            <div class="sday"><span class="num" style="width:10px;height:10px"></span>Day 1 · 12/13 (토)</div>
+            <div class="line"><span class="num">1</span>성수 스테이 호텔</div>
+            <div class="slot">여기로</div>
+            <div class="line"><span class="num">2</span>블루보틀 성수카페</div>
+            <div class="line cur"><span class="num b">B</span>디뮤지엄 (지금 위치)</div>
+            <div class="line"><span class="num">3</span>서울숲</div>
+            <div class="slot">여기로</div>
+            <div class="sday"><span class="num d2" style="width:10px;height:10px"></span>Day 2 · 12/14 (일)</div>
+            <div class="slot">여기로</div>
+            <div class="line"><span class="num d2">1</span>성수 스테이 호텔</div>
+            <div class="slot">여기로</div>
+            <div class="line"><span class="num d2">2</span>어니언 성수</div>
+            <div class="slot">여기로</div>
+            <div class="sbtn">보관함으로 빼기</div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>A. ‘옮기기’ 한 화면에서 날짜+순서 함께</h3>
+        <p>카드의 ⋯ → 옮기기를 누르면 모든 날의 순서가 펼쳐지고, ‘여기로’를 누르면 끝이에요. 멀리 옮길 때 빠르지만, 바로 옆과 자리만 바꿀 때도 세 번 눌러야 해요.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="move-edit" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="ebar"><b>순서 편집</b> <span style="color:var(--ter);font-size:11px">전체 탭</span><span class="done">완료</span></div>
+          <div class="edivider"><span class="num" style="width:10px;height:10px"></span>Day 1 · 12/13 (토)</div>
+          <div class="er"><span class="h">≡</span><span class="num">1</span><span class="t">성수 스테이 호텔</span><span class="ud"><span>▲</span><span>▼</span></span></div>
+          <div class="er"><span class="h">≡</span><span class="num">2</span><span class="t">블루보틀 성수카페</span><span class="ud"><span>▲</span><span>▼</span></span></div>
+          <div class="er"><span class="h">≡</span><span class="num b">B</span><span class="t">디뮤지엄</span><span class="ud"><span>▲</span><span>▼</span></span></div>
+          <div class="edivider"><span class="num d2" style="width:10px;height:10px"></span>Day 2 · 12/14 (일)</div>
+          <div class="er hl"><span class="h">≡</span><span class="num d2">1</span><span class="t">어니언 성수</span><span class="ud"><span style="border-color:#D96C5C;color:#D96C5C">▲</span><span>▼</span></span></div>
+          <div class="er"><span class="h">≡</span><span class="num d2">2</span><span class="t">성수 스테이 호텔</span><span class="ud"><span>▲</span><span>▼</span></span></div>
+          <div class="note">Day 2 첫 장소에서 ▲를 누르면 Day 1 맨 끝으로 넘어가요. 컴퓨터에서는 ≡를 잡고 끌어서 다른 날에 놓아도 돼요.</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>B. ‘순서 편집’ 모드</h3>
+        <p>모든 날을 한 줄씩 간단히 펼쳐 놓고 ▲▼로 움직여요. 날짜 경계를 넘어 다닐 수 있어서 여러 곳을 한꺼번에 정리할 때 좋지만, 멀리 옮기려면 여러 번 눌러야 해요.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="move-both" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:16px;background:transparent">
+        <div class="app" style="min-height:160px;display:flex;flex-direction:column;justify-content:center;gap:10px">
+          <div style="font-weight:700">A + B 함께</div>
+          <div style="color:var(--sub);font-size:12.5px">평소에는 카드 ⋯ → <b>옮기기</b>로 날짜와 순서를 한 번에.<br>여러 곳을 손볼 때는 상단 <b>순서 편집</b>으로 ▲▼를 연달아 눌러요.<br>순서 편집 중에 줄을 누르면 같은 ‘옮기기’ 화면이 떠요.</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>C. 둘 다 (추천)</h3>
+        <p>한 곳을 멀리 옮길 때와 여러 곳을 조금씩 정리할 때 모두 빨라요. 평소 카드에는 ▲▼가 없어 깔끔하게 유지돼요.</p>
+      </div>
+    </div>
+  </div>
+</div>

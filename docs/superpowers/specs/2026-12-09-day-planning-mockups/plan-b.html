@@ -1,0 +1,205 @@
+<style>
+  .app { --acc:#D96C5C; --d1:#D96C5C; --txt:#1F2220; --sub:#6B7270; --ter:#9AA09D; --bd:#EAEAEA; --warn:#A8661F; --warnbg:rgba(224,169,109,.22);
+    font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; background:#FCFCFC; color:var(--txt);
+    border:1px solid #d9d9d9; border-radius:16px; padding:12px; font-size:13px; line-height:1.45; text-align:left; }
+  .app * { box-sizing:border-box; }
+  .dayhead { display:flex; align-items:center; gap:8px; font-weight:700; font-size:13px; margin:0 2px 10px; }
+  .dayhead .dot { width:10px; height:10px; border-radius:50%; background:var(--d1); }
+  .dayhead .when { margin-left:auto; font-weight:500; color:var(--sub); font-size:12px; }
+  .pc { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:10px 8px 10px 9px; display:flex; gap:9px; }
+  .num { width:26px; height:26px; border-radius:50%; background:var(--d1); color:#fff; font-weight:700; font-size:12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .num.b { background:#fff; color:var(--d1); border:2px dashed var(--d1); font-size:11px; }
+  .body { flex:1; min-width:0; }
+  .t { font-weight:700; font-size:14px; display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+  .tag { font-size:10.5px; font-weight:600; color:var(--sub); background:#F2F2F2; border-radius:4px; padding:0 5px; }
+  .tag.b { color:var(--d1); background:rgba(217,108,92,.1); }
+  .meta { color:var(--sub); font-size:12px; margin-top:3px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .stay { border:1px solid var(--bd); border-radius:6px; padding:0 5px; font-size:11px; color:var(--txt); background:#fff; }
+  .hours { color:var(--ter); }
+  .warnchip { background:var(--warnbg); color:var(--warn); border-radius:5px; padding:1px 6px; font-weight:600; font-size:11px; }
+  .memo { margin-top:6px; background:#FFF7E3; border-left:3px solid #E9B949; border-radius:4px; padding:4px 7px; font-size:12px; color:#5B4A1F; }
+  .more { color:var(--ter); font-size:16px; line-height:1; padding:2px 2px 0; letter-spacing:1px; }
+  .leg { margin:0 0 0 21px; padding:7px 0 7px 16px; border-left:2px solid var(--d1); color:var(--sub); font-size:12px; }
+  .leg b { color:var(--txt); font-weight:600; }
+  .line { display:inline-block; background:#00A84D; color:#fff; border-radius:4px; padding:0 5px; font-size:10.5px; font-weight:700; margin-right:3px; }
+  .add { margin-top:10px; border:1.5px dashed #D5D5D5; border-radius:10px; padding:8px; text-align:center; color:var(--ter); font-size:12px; }
+  /* Option A: side branch */
+  .branch { display:flex; align-items:center; margin:6px 0 2px -16px; }
+  .branch .tick { width:22px; border-top:2px dotted var(--d1); flex-shrink:0; }
+  .branch .pc { flex:1; padding:7px 8px; background:#FCFCFC; border-style:dashed; }
+  .branch .t { font-size:13px; color:#55595A; }
+  /* Option B: faded inline */
+  .faded { opacity:.62; border-style:dashed; background:#FAFAFA; }
+  .skip { margin:0 0 0 21px; padding:3px 0 3px 16px; border-left:2px dashed #E6B9B1; color:var(--ter); font-size:11px; }
+  /* Option C: one line */
+  .chip { display:inline-flex; align-items:center; gap:6px; margin-top:6px; border:1.5px dashed var(--d1); color:#55595A; border-radius:999px; padding:3px 10px 3px 4px; font-size:12px; background:#fff; }
+  .chip .num { width:20px; height:20px; font-size:10px; }
+  /* before / after */
+  .ba { display:grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap:16px; align-items:start; }
+  .ba h4 { font-size:13px; margin:0 0 6px; color:var(--text-secondary); font-weight:600; }
+  .old .row { font-size:12px; color:var(--sub); margin-top:3px; }
+  .old .chips span { display:inline-block; border:1px solid var(--bd); border-radius:999px; padding:1px 7px; font-size:11px; margin:3px 3px 0 0; color:#333; background:#fff; }
+  .notes { margin-top:8px; font-size:12px; color:var(--text-secondary); }
+  .notes li { margin:2px 0 2px 16px; }
+  .map { position:relative; height:190px; border-radius:12px; overflow:hidden; background:#EEF2EE; border:1px solid #DDE3DD; }
+  .pin { position:absolute; transform:translate(-50%,-50%); width:28px; height:28px; border-radius:50%; background:var(--d1); color:#fff; font-weight:700; font-size:11px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+  .pin.wide { width:auto; padding:0 7px; border-radius:14px; }
+  .pin.b { background:rgba(255,255,255,.85); color:var(--d1); border:2px dashed var(--d1); box-shadow:none; }
+  .pin .m { position:absolute; top:-5px; right:-5px; width:13px; height:13px; border-radius:50%; background:#E9B949; border:2px solid #fff; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--sub); margin-top:8px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .mini { width:18px; height:18px; border-radius:50%; background:var(--d1); display:inline-block; border:2px solid #fff; box-shadow:0 0 0 1px #ddd; }
+  .mini.b { background:#fff; border:2px dashed var(--d1); box-shadow:none; }
+</style>
+
+<h2>① 하루 일정 카드 + 플랜B 표시</h2>
+<p class="subtitle">카드를 가볍게 정리하고, 플랜B를 세 가지 방식으로 그려봤어요. 예시는 숙소에서 출발해 숙소로 돌아오는 토요일 일정이에요. <b>플랜B 방식 하나를 눌러 고르고</b>, 카드 모양에 대한 의견도 편하게 말씀해 주세요.</p>
+
+<div class="section">
+  <div class="label">공통 — 카드 정리 (지금 → 바뀐 모양)</div>
+  <div class="ba">
+    <div>
+      <h4>지금</h4>
+      <div class="app old">
+        <div class="pc">
+          <div class="num">2</div>
+          <div class="body">
+            <div class="t">블루보틀 성수카페 ☕ <span class="tag" style="margin-left:auto">카페,디저트</span></div>
+            <div class="row">서울 성동구 아차산로 7</div>
+            <div class="row" style="color:#1F2220;font-weight:600">🕐 10:20–11:20 <span class="stay">1시간 ▾</span></div>
+            <div class="row" style="color:#9AA09D">영업 매일 08:00~20:00 · 휴무 연중무휴</div>
+            <div class="row" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📝 뉴올리언스 꼭, 2층 창가 자리가 제일…</div>
+            <div class="chips"><span>🌐 홈페이지</span><span>🗺️ 네이버맵</span><span>💬 후기</span><span>✨ AI 요약</span></div>
+            <div class="chips"><span>Day 1 (12/13 토) ▾</span><span>메모·추억 ▼</span><span>▲</span><span>▼</span></div>
+            <div class="chips"><span>❤️ 1</span><span>＋</span></div>
+          </div>
+          <div class="more">✕</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h4>바뀐 모양</h4>
+      <div class="app">
+        <div class="pc">
+          <div class="num">2</div>
+          <div class="body">
+            <div class="t">블루보틀 성수카페 ☕</div>
+            <div class="meta">10:20–11:20 <span class="stay">1시간 ▾</span> <span class="hours">영업 ~20:00</span></div>
+            <div class="memo">📝 뉴올리언스 꼭, 2층 창가 자리가 제일 예뻐요</div>
+          </div>
+          <div class="more">⋯</div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li><b>메모</b>: 노란 메모줄로 항상 보여요. 두 줄까지, 보관함에서 쓴 메모도 같이 보여요.</li>
+        <li><b>영업시간</b>: 그날 요일 기준으로 닫는 시간만 흐리게 표시해요. 휴무이거나 도착 시각이 영업시간 밖이면 경고로 바뀌어요.</li>
+        <li><b>카드를 누르면</b> 주소·네이버맵·후기·AI 요약·메모 수정·다녀왔어요/추억·반응이 펼쳐져요.</li>
+        <li><b>⋯ 메뉴</b>: 옮기기 · 플랜B로 · 한 번 더 넣기 · 비슷한 곳으로 · 일정에서 빼기</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">플랜B는 어떻게 보일까요?</div>
+  <div class="cards">
+
+    <div class="card" data-choice="a" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="dayhead"><span class="dot"></span>Day 1 · 12/13 (토)<span class="when">10:00 – 14:40</span></div>
+          <div class="pc"><div class="num">1</div><div class="body"><div class="t">성수 스테이 호텔 🏨</div><div class="meta">10:00 출발</div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line">2</span><b>18분</b> · 1,450원</div>
+          <div class="pc"><div class="num">2</div><div class="body"><div class="t">블루보틀 성수카페 ☕</div><div class="meta">10:20–11:20 <span class="stay">1시간 ▾</span> <span class="hours">영업 ~20:00</span></div><div class="memo">📝 뉴올리언스 꼭, 2층 창가</div></div><div class="more">⋯</div></div>
+          <div class="leg">🚶 <b>12분</b> · 소문난 감자탕까지
+            <div class="branch"><span class="tick"></span>
+              <div class="pc"><div class="num b">B</div><div class="body"><div class="t">디뮤지엄 🏛️ <span class="tag b">플랜B</span></div><div class="meta">들르면 +1시간 40분 <span class="hours">영업 ~18:00</span></div></div><div class="more">⋯</div></div>
+            </div>
+          </div>
+          <div class="pc"><div class="num">3</div><div class="body"><div class="t">소문난 성수 감자탕 🍽️</div><div class="meta">11:35–12:50 <span class="stay">1시간 15분 ▾</span> <span class="warnchip">⚠️ 12:00 오픈</span></div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line" style="background:#B0B0B0">버스</span><b>20분</b></div>
+          <div class="pc"><div class="num">4</div><div class="body"><div class="t">서울숲 🌳</div><div class="meta">13:10–14:10 <span class="stay">1시간 ▾</span></div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line">2</span><b>30분</b></div>
+          <div class="pc"><div class="num">5</div><div class="body"><div class="t">성수 스테이 호텔 🏨 <span class="tag">↩ 복귀</span></div><div class="meta">14:40 도착</div></div><div class="more">⋯</div></div>
+          <div class="add">＋ 장소 추가</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>A. 곁가지 (추천)</h3>
+        <p>플랜B는 이동 선 옆으로 살짝 빠진 작은 카드예요. 경로는 그 옆을 지나쳐 가고, “그 사이에 들를 수 있는 곳”이라는 게 바로 보여요.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="b" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="dayhead"><span class="dot"></span>Day 1 · 12/13 (토)<span class="when">10:00 – 14:40</span></div>
+          <div class="pc"><div class="num">1</div><div class="body"><div class="t">성수 스테이 호텔 🏨</div><div class="meta">10:00 출발</div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line">2</span><b>18분</b> · 1,450원</div>
+          <div class="pc"><div class="num">2</div><div class="body"><div class="t">블루보틀 성수카페 ☕</div><div class="meta">10:20–11:20 <span class="stay">1시간 ▾</span> <span class="hours">영업 ~20:00</span></div><div class="memo">📝 뉴올리언스 꼭, 2층 창가</div></div><div class="more">⋯</div></div>
+          <div class="skip">🚶 12분 · 감자탕까지 (플랜B는 건너뛰어요)</div>
+          <div class="pc faded"><div class="num b">B</div><div class="body"><div class="t">디뮤지엄 🏛️ <span class="tag b">플랜B</span></div><div class="meta">들르면 +1시간 40분 <span class="hours">영업 ~18:00</span></div></div><div class="more">⋯</div></div>
+          <div class="skip">&nbsp;</div>
+          <div class="pc"><div class="num">3</div><div class="body"><div class="t">소문난 성수 감자탕 🍽️</div><div class="meta">11:35–12:50 <span class="stay">1시간 15분 ▾</span> <span class="warnchip">⚠️ 12:00 오픈</span></div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line" style="background:#B0B0B0">버스</span><b>20분</b></div>
+          <div class="pc"><div class="num">4</div><div class="body"><div class="t">서울숲 🌳</div><div class="meta">13:10–14:10 <span class="stay">1시간 ▾</span></div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line">2</span><b>30분</b></div>
+          <div class="pc"><div class="num">5</div><div class="body"><div class="t">성수 스테이 호텔 🏨 <span class="tag">↩ 복귀</span></div><div class="meta">14:40 도착</div></div><div class="more">⋯</div></div>
+          <div class="add">＋ 장소 추가</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>B. 흐린 카드</h3>
+        <p>다른 장소와 같은 줄에 두되 흐리고 점선이에요. 순서는 똑같이 보이지만, 확정 장소와 크기가 같아 눈에 덜 구분돼요.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="c" onclick="toggleSelect(this)">
+      <div class="card-image" style="padding:10px;background:transparent">
+        <div class="app">
+          <div class="dayhead"><span class="dot"></span>Day 1 · 12/13 (토)<span class="when">10:00 – 14:40</span></div>
+          <div class="pc"><div class="num">1</div><div class="body"><div class="t">성수 스테이 호텔 🏨</div><div class="meta">10:00 출발</div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line">2</span><b>18분</b> · 1,450원</div>
+          <div class="pc"><div class="num">2</div><div class="body"><div class="t">블루보틀 성수카페 ☕</div><div class="meta">10:20–11:20 <span class="stay">1시간 ▾</span> <span class="hours">영업 ~20:00</span></div><div class="memo">📝 뉴올리언스 꼭, 2층 창가</div></div><div class="more">⋯</div></div>
+          <div class="leg">🚶 <b>12분</b> · 소문난 감자탕까지<br>
+            <span class="chip"><span class="num b">B</span>디뮤지엄 · 들르면 +1시간 40분 ▸</span>
+          </div>
+          <div class="pc"><div class="num">3</div><div class="body"><div class="t">소문난 성수 감자탕 🍽️</div><div class="meta">11:35–12:50 <span class="stay">1시간 15분 ▾</span> <span class="warnchip">⚠️ 12:00 오픈</span></div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line" style="background:#B0B0B0">버스</span><b>20분</b></div>
+          <div class="pc"><div class="num">4</div><div class="body"><div class="t">서울숲 🌳</div><div class="meta">13:10–14:10 <span class="stay">1시간 ▾</span></div></div><div class="more">⋯</div></div>
+          <div class="leg"><span class="line">2</span><b>30분</b></div>
+          <div class="pc"><div class="num">5</div><div class="body"><div class="t">성수 스테이 호텔 🏨 <span class="tag">↩ 복귀</span></div><div class="meta">14:40 도착</div></div><div class="more">⋯</div></div>
+          <div class="add">＋ 장소 추가</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>C. 한 줄 칩</h3>
+        <p>이동 줄 안에 작은 알약 한 줄로만 보여요. 가장 깔끔하지만, 메모나 영업시간을 보려면 눌러서 펼쳐야 해요.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">지도 (세 방식 공통)</div>
+  <div class="app" style="padding:10px">
+    <div class="map">
+      <svg width="100%" height="100%" viewBox="0 0 400 190" preserveAspectRatio="none" style="position:absolute;inset:0">
+        <path d="M0 165 L400 150 M95 0 L110 190 M0 95 L400 105 M290 0 L270 190" stroke="#fff" stroke-width="7" fill="none" vector-effect="non-scaling-stroke"/>
+        <polyline points="60,150 140,60 250,70 330,140 60,150" fill="none" stroke="#D96C5C" stroke-width="4" stroke-linejoin="round" opacity=".9" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="pin wide" style="left:15%;top:78.9%">1·5</div>
+      <div class="pin" style="left:35%;top:31.6%">2<span class="m"></span></div>
+      <div class="pin b" style="left:48.75%;top:13.2%">B</div>
+      <div class="pin" style="left:62.5%;top:36.8%">3</div>
+      <div class="pin" style="left:82.5%;top:73.7%">4</div>
+    </div>
+    <div class="legend">
+      <span><i class="mini"></i>확정: 번호 핀, 경로선이 지나감</span>
+      <span><i class="mini b"></i>플랜B: 점선 빈 핀, 선은 안 지나감</span>
+      <span><b style="color:#D96C5C">1·5</b> 같은 곳을 두 번 들르면 핀 하나</span>
+      <span><i class="mini" style="background:#E9B949"></i>노란 점: 메모 있음 (핀을 누르면 메모가 보여요)</span>
+    </div>
+  </div>
+</div>

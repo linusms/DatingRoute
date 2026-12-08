@@ -28,6 +28,9 @@ export interface CoursePlace extends Place {
   photoUrl?: string | null; // 서버가 발급한 서명 URL (읽기 전용)
 }
 
+/** 코스에 새로 넣을 장소(검색 결과, AI 추천 등). day를 주면 그날 정류장으로 넣습니다. */
+export type NewPlaceInput = Place & { day?: number; stayMinutes?: number | null };
+
 /** PATCH로 바꿀 수 있는 장소 필드 */
 export type PlaceUpdatableFields = Partial<Pick<CoursePlace, 'memo' | 'isHold' | 'stayMinutes' | 'cost' | 'visitedAt' | 'rating' | 'review'>>;
 

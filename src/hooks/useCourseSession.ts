@@ -5,7 +5,7 @@ import type {
   Course,
   CoursePlace,
   DateSchedule,
-  Place,
+  NewPlaceInput,
   PlacesChangedData,
   PlaceUpdatableFields,
   RoomMember,
@@ -25,7 +25,7 @@ type PendingImport =
   | { kind: 'share'; shareId: string }
   | { kind: 'legacy'; name: string; places: CoursePlace[] };
 
-export type NewPlaceInput = Place & { day?: number; stayMinutes?: number | null };
+export type { NewPlaceInput };
 
 interface UseCourseSessionProps {
   setActiveTab: (tab: 'search' | 'ai' | 'route') => void;
