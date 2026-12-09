@@ -28,6 +28,9 @@ export interface CoursePlace extends Place {
   photoUrl?: string | null; // 서버가 발급한 서명 URL (읽기 전용)
 }
 
+/** 코스에 새로 넣을 장소(검색 결과, AI 추천 등). day를 주면 그날 정류장으로 넣습니다. */
+export type NewPlaceInput = Place & { day?: number; stayMinutes?: number | null };
+
 /** PATCH로 바꿀 수 있는 장소 필드 */
 export type PlaceUpdatableFields = Partial<Pick<CoursePlace, 'memo' | 'isHold' | 'stayMinutes' | 'cost' | 'visitedAt' | 'rating' | 'review'>>;
 
@@ -232,11 +235,30 @@ export interface AICourseDraft {
 }
 
 /* ---- Opening hours (TourAPI) ---- */
+/** Opening hours of one interval, in minutes from midnight (past 1440 when open after midnight) */
+export interface DayHours {
+  open: number;
+  close: number;
+  breaks?: { start: number; end: number }[];
+  lastOrder?: number;
+}
+
+/** Parsed TMAP hours. Weekday numbers match Date#getDay() (Sunday 0). */
+export interface WeekHours {
+  days: Partial<Record<number, DayHours[]>>;
+  closed: number[];
+}
+
 export interface PlaceInfo {
   found: boolean;
+  /** Readable hours: the TMAP [영업시간] text (one line per piece) or TourAPI's wording */
   hours?: string;
+  /** TourAPI rest-day wording */
   restDate?: string;
+  /** 'TMAP' | '한국관광공사' */
   source?: string;
+  /** Only when TMAP hours could be parsed */
+  week?: WeekHours;
 }
 
 /* ---- Users & Collaboration ---- */

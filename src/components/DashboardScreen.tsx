@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Connection, Course, Memory, User } from '@/lib/types';
 import { todayISO } from '@/lib/timeline';
+import { isMainStop } from '@/lib/places';
 import { useConnections } from '@/hooks/useConnections';
 import ChangePasswordModal from './ChangePasswordModal';
 import PeopleSection from './PeopleSection';
@@ -213,7 +214,7 @@ export default function DashboardScreen({ currentUser, onUserChange, onCreateNew
               <div className="dashboard-course-list">
                 {courses.map((course) => {
                   const isEditing = editState?.courseId === course.id;
-                  const dayPlaces = course.places.filter((p) => (p.day || 0) > 0);
+                  const dayPlaces = course.places.filter(isMainStop);
                   const displayPlaces = dayPlaces.length > 0 ? dayPlaces : course.places;
                   const dDay = dDayLabel(course);
                   const title = course.isLive ? (course.displayName || '이름 없는 경로') : course.name;

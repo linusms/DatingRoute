@@ -3,8 +3,11 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 import Script from 'next/script';
 import type { CoursePlace, LngLatPath, Place, RouteLine } from '@/lib/types';
-import { katechToWgs84, stripHtml } from '@/lib/utils';
+import { katechToWgs84, readableTextOn, stripHtml } from '@/lib/utils';
 import { readToken, resolveDayColor, toHex } from '@/lib/theme';
+import { dayRows, mainStopsByDay, memoOf } from '@/lib/places';
+import { dayPins } from '@/lib/dayPlan';
+import { infoWindowHtml, pinHtml } from '@/lib/mapPins';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -25,8 +28,12 @@ interface NaverMapProps {
   focus?: { path: LngLatPath; key: number } | null;
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+/** A course pin and how to redraw it highlighted */
+interface PinMarker {
+  marker: any;
+  ids: string[];
+  zIndex: number;
+  icon: (highlight: boolean) => { content: string; size: any; anchor: any };
 }
 
 export default function NaverMap({
@@ -41,6 +48,7 @@ export default function NaverMap({
   const mapRef = useRef<HTMLDivElement>(null);
   const mapObjRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
+  const pinMarkersRef = useRef<PinMarker[]>([]);
   const polylineRef = useRef<any[]>([]);
   const highlightMarkerRef = useRef<any>(null);
   const circleRef = useRef<any>(null);
@@ -50,6 +58,7 @@ export default function NaverMap({
   const clearMarkers = useCallback(() => {
     markersRef.current.forEach((m) => m.setMap(null));
     markersRef.current = [];
+    pinMarkersRef.current = [];
   }, []);
 
   const clearPolyline = useCallback(() => {
@@ -105,94 +114,68 @@ export default function NaverMap({
 
     const bounds = new maps.LatLngBounds();
     const inScope = (day: number) => activeDayTab === 'all' || activeDayTab === day;
+    const positions: any[] = [];
 
-    const placesToShow = coursePlaces.filter((p) => {
-      const isStorage = (p.day ?? 0) === 0;
-      if (showStoragePins && isStorage) return true;
-      if (activeDayTab === 'all') return !isStorage;
-      return (p.day ?? 0) === activeDayTab;
-    });
-
-    if (placesToShow.length === 0) return;
-
-    const counters = new Map<number, number>();
-    placesToShow.forEach((place, idx) => {
-      const { lng, lat } = katechToWgs84(place.mapx, place.mapy);
-      const pos = new maps.LatLng(lat, lng);
-      bounds.extend(pos);
-
-      const placeDay = place.day ?? 1;
-      // Numbers restart for each day, matching the list
-      const number = (counters.get(placeDay) ?? 0) + 1;
-      counters.set(placeDay, number);
-
-      let iconContent = '';
-      if (placeDay === 0) {
-        iconContent = `
-          <div style="
-            width:16px;height:16px;
-            border-radius:50%;
-            background:var(--color-text-secondary);
-            border:2px solid white;
-            box-shadow:0 2px 4px rgba(0,0,0,0.3);
-          "></div>
-        `;
-      } else {
-        const bg = resolveDayColor(placeDay);
-        iconContent = `
-          <div style="
-            width:32px;height:32px;
-            display:flex;align-items:center;justify-content:center;
-            border-radius:50%;
-            background:${bg};
-            color:white;font-weight:700;font-size:13px;
-            box-shadow:0 2px 8px ${bg}80;
-            border:2px solid white;
-          ">${number}</div>
-        `;
-      }
-
-      const marker = new maps.Marker({
-        map,
-        position: pos,
-        icon: {
-          content: iconContent,
-          size: new maps.Size(32, 32),
-          anchor: new maps.Point(16, 16),
-        },
-        zIndex: 100 + idx,
-      });
-
+    const addInfoWindow = (marker: any, place: CoursePlace, planB: boolean, memo: string) => {
       const iw = new maps.InfoWindow({
-        content: `
-          <div style="
-            padding:10px 14px;
-            font-family:Pretendard,sans-serif;
-            font-size:13px;
-            background:var(--color-bg-card);
-            color:var(--color-text-primary);
-            border:1px solid var(--color-border);
-            border-radius:10px;
-            box-shadow:0 4px 16px rgba(0,0,0,0.5);
-            max-width:220px;
-          ">
-            <div style="font-weight:600;margin-bottom:4px;">${escapeHtml(stripHtml(place.title))}</div>
-            <div style="font-size:11px;color:var(--color-text-secondary);">${escapeHtml(place.roadAddress || place.address)}</div>
-          </div>
-        `,
+        content: infoWindowHtml({ title: stripHtml(place.title), address: place.roadAddress || place.address, memo, planB }),
         borderWidth: 0,
         backgroundColor: 'transparent',
         disableAnchor: true,
         pixelOffset: new maps.Point(0, -20),
       });
-
       maps.Event.addListener(marker, 'click', () => {
         if (iw.getMap()) iw.close();
         else iw.open(map, marker);
       });
+    };
 
-      markersRef.current.push(marker);
+    // 보관함: small grey dots on the 보관함 tab and while a day's add panel is open
+    if (showStoragePins || activeDayTab === 0) {
+      coursePlaces.filter((p) => (p.day ?? 0) === 0).forEach((place) => {
+        const { lng, lat } = katechToWgs84(place.mapx, place.mapy);
+        const pos = new maps.LatLng(lat, lng);
+        bounds.extend(pos);
+        positions.push(pos);
+        const marker = new maps.Marker({
+          map,
+          position: pos,
+          icon: {
+            content: '<div style="width:16px;height:16px;border-radius:50%;background:var(--color-text-secondary);border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>',
+            size: new maps.Size(16, 16),
+            anchor: new maps.Point(8, 8),
+          },
+          zIndex: 40,
+        });
+        addInfoWindow(marker, place, false, memoOf(coursePlaces, place));
+        markersRef.current.push(marker);
+      });
+    }
+
+    // Each day's pins: repeats merged ("1·4"), 플랜B hollow and below the main stops
+    const days = [...new Set(coursePlaces.map((p) => p.day ?? 0))].filter((d) => d > 0 && inScope(d)).sort((a, b) => a - b);
+    days.forEach((day) => {
+      const color = resolveDayColor(day);
+      const textColor = readableTextOn(color);
+      dayPins(dayRows(coursePlaces, day)).forEach((pin) => {
+        const { lng, lat } = katechToWgs84(pin.place.mapx, pin.place.mapy);
+        const pos = new maps.LatLng(lat, lng);
+        bounds.extend(pos);
+        positions.push(pos);
+        const memo = memoOf(coursePlaces, pin.place);
+        const icon = (highlight: boolean) => {
+          const { html, width, height } = pinHtml({ label: pin.label, color, textColor, planB: pin.planB, memo: !!memo, highlight });
+          return { content: html, size: new maps.Size(width, height), anchor: new maps.Point(width / 2, height / 2) };
+        };
+        const zIndex = pin.planB ? 50 : 100;
+        const marker = new maps.Marker({ map, position: pos, icon: icon(false), zIndex });
+        addInfoWindow(marker, pin.place, pin.planB, memo);
+        markersRef.current.push(marker);
+        pinMarkersRef.current.push({ marker, ids: pin.ids, zIndex, icon });
+      });
     });
+
+    if (positions.length === 0) return;
 
     const toLatLngs = (path: LngLatPath) => path.map(([lng, lat]) => new maps.LatLng(lat, lng));
     const addLine = (path: LngLatPath, options: Record<string, unknown>) => {
@@ -218,24 +201,21 @@ export default function NaverMap({
         }
         for (const [lng, lat] of line.path) bounds.extend(new maps.LatLng(lat, lng));
       }
-    } else if (coursePlaces.length > 1) {
-      // No route yet: straight dashed lines between each day's stops
-      const byDay = new Map<number, LngLatPath>();
-      coursePlaces.forEach((place) => {
-        const d = place.day ?? 1;
-        if (d === 0 || !inScope(d)) return;
-        const { lng, lat } = katechToWgs84(place.mapx, place.mapy);
-        (byDay.get(d) ?? byDay.set(d, []).get(d)!).push([lng, lat]);
-      });
-      byDay.forEach((path, day) => {
+    } else {
+      // No route yet: straight dashed lines through each day's main stops (플랜B stays off the line)
+      mainStopsByDay(coursePlaces).forEach((stops, day) => {
+        if (!inScope(day)) return;
+        const path: LngLatPath = stops.map((p) => {
+          const { lng, lat } = katechToWgs84(p.mapx, p.mapy);
+          return [lng, lat];
+        });
         addLine(path, { strokeColor: resolveDayColor(day), strokeWeight: 5, strokeOpacity: 0.95, strokeStyle: 'dash' });
       });
     }
 
     // Fit bounds
-    if (placesToShow.length === 1 && !(routeLines && routeLines.length > 0)) {
-      const { lng, lat } = katechToWgs84(placesToShow[0].mapx, placesToShow[0].mapy);
-      map.setCenter(new maps.LatLng(lat, lng));
+    if (positions.length === 1 && !(routeLines && routeLines.length > 0)) {
+      map.setCenter(positions[0]);
       map.setZoom(15);
     } else {
       map.fitBounds(bounds, { top: 60, right: 60, bottom: 60, left: 60 });
@@ -251,6 +231,16 @@ export default function NaverMap({
     for (const [lng, lat] of focus.path) bounds.extend(new maps.LatLng(lat, lng));
     map.fitBounds(bounds, { top: 50, right: 50, bottom: 50, left: 50 });
   }, [focus]);
+
+  // A course pin grows and comes to the front while its card (or a merged visit) is hovered
+  useEffect(() => {
+    const id = highlightPlace?.id;
+    pinMarkersRef.current.forEach((pin) => {
+      const on = !!id && pin.ids.includes(id);
+      pin.marker.setIcon(pin.icon(on));
+      pin.marker.setZIndex(on ? 300 : pin.zIndex);
+    });
+  }, [highlightPlace, coursePlaces, activeDayTab, showStoragePins]);
 
   // Highlight place on hover from search results
   useEffect(() => {

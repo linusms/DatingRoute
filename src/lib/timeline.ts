@@ -42,7 +42,8 @@ export function formatClock(minutes: number): string {
   return day > 0 ? `다음날 ${text}` : text;
 }
 
-function roundUp5(minutes: number): number {
+/** Rounds up to 5 minutes, at least 5. */
+export function roundUp5(minutes: number): number {
   return Math.max(5, Math.ceil(minutes / 5) * 5);
 }
 
@@ -100,6 +101,15 @@ export function dateOfDay(schedule: DateSchedule | null, day: number): string | 
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** "Day 2 (12/10 목)", or "Day 2" without dates; day 0 is 보관함. */
+export function dayLabel(schedule: DateSchedule | null, day: number): string {
+  if (day === 0) return '보관함';
+  const iso = dateOfDay(schedule, day);
+  if (!iso) return `Day ${day}`;
+  const d = new Date(`${iso}T00:00:00`);
+  return `Day ${day} (${d.getMonth() + 1}/${d.getDate()} ${WEEKDAYS_KO[d.getDay()]})`;
+}
+
 export function todayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -113,13 +123,6 @@ export function todayDayNumber(schedule: DateSchedule | null): number | null {
   if (today < schedule.startDate || today > end) return null;
   const diff = Math.round((Date.parse(`${today}T00:00:00`) - Date.parse(`${schedule.startDate}T00:00:00`)) / 86400000);
   return diff + 1;
-}
-
-/** True when a TourAPI "쉬는날" text mentions the weekday of the given date (e.g. "매주 월요일"). */
-export function isLikelyClosed(restDate: string | undefined, isoDate: string | null): boolean {
-  if (!restDate || !isoDate || /연중무휴|없음/.test(restDate)) return false;
-  const weekday = WEEKDAYS_KO[new Date(`${isoDate}T00:00:00`).getDay()];
-  return restDate.includes(`${weekday}요일`);
 }
 
 export function formatWon(value: number): string {

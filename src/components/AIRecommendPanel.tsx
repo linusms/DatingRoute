@@ -11,6 +11,7 @@ import AICourseDraftPanel from './AICourseDraftPanel';
 
 import type { ReviewMode } from './ReviewPanel';
 import PlaceLinks from './PlaceLinks';
+import AddToTargetButton from './AddToTargetButton';
 
 interface AIRecommendPanelProps {
   coursePlaces: CoursePlace[];
@@ -23,6 +24,8 @@ interface AIRecommendPanelProps {
   onHighlightPlace?: (place: Place | null) => void;
   onRadiusCircleChange?: (circle: { center: { lat: number; lng: number }; radiusKm: number } | null) => void;
   roomId?: string | null;
+  /** Where place and event results go: 0 = 보관함, N = Day N */
+  addTarget: number;
 }
 
 /** Base for the search: all course places, one course place, a typed region, or the current location */
@@ -65,6 +68,7 @@ export default function AIRecommendPanel({
   onShowReview,
   onRadiusCircleChange,
   roomId,
+  addTarget,
 }: AIRecommendPanelProps) {
   const [regionText, setRegionText] = useState('');
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
@@ -1000,12 +1004,12 @@ export default function AIRecommendPanel({
                                   📍 {rec.roadAddress || rec.address || '주소 정보 없음'}
                                 </div>
                                 <div className="ai-rec-actions">
-                                  <button
-                                    className="btn btn-primary btn-sm"
-                                    onClick={() => onAddPlace(recToPlace(rec))}
-                                  >
-                                    + 경로 추가
-                                  </button>
+                                  <AddToTargetButton
+                                    place={recToPlace(rec)}
+                                    target={addTarget}
+                                    places={coursePlaces}
+                                    onAdd={() => onAddPlace(recToPlace(rec))}
+                                  />
                                 </div>
                               </div>
                             ))
@@ -1071,12 +1075,12 @@ export default function AIRecommendPanel({
                                         📅 {formatEventDate(event.startDate, event.endDate)}
                                       </div>
                                       <div className="ai-event-actions" style={{ marginTop: '12px', display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                        <button
-                                          className="btn btn-primary btn-sm"
-                                          onClick={() => onAddPlace(eventToPlace(event))}
-                                        >
-                                          + 경로 추가
-                                        </button>
+                                        <AddToTargetButton
+                                          place={eventToPlace(event)}
+                                          target={addTarget}
+                                          places={coursePlaces}
+                                          onAdd={() => onAddPlace(eventToPlace(event))}
+                                        />
                                         {event.contentId && (
                                           <button
                                             className="btn btn-sm"

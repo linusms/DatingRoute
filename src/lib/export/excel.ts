@@ -8,7 +8,8 @@ import { formatClock } from '../timeline';
 import { formatDuration, readableTextOn } from '../utils';
 import { naverSearchUrl } from '../links';
 import { mixHex, themeDayColor, type ExportTheme } from '../theme';
-import { describeLeg, exportFileName, type CourseExportModel } from './model';
+import { detourLabel } from '../dayPlan';
+import { describeLeg, exportFileName, type CourseExportModel, type ExportDay, type ExportPlanB, type ExportStop } from './model';
 
 /*
  * Excel export: 요약 (summary), 일정 (one row per stop) and 보관함 (saved places).
@@ -123,48 +124,98 @@ function summarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
   };
 }
 
+/** One itinerary line: a main stop, or a 플랜B right after the stop it hangs off */
+type ItineraryLine = { d: ExportDay; firstOfDay: boolean } & ({ kind: 'stop'; stop: ExportStop } | { kind: 'planB'; planB: ExportPlanB });
+
+function itineraryLines(model: CourseExportModel): ItineraryLine[] {
+  return model.days.flatMap((d) => {
+    const planB = (after: number | null) => d.planB.filter((b) => b.afterNumber === after).map((b) => ({ d, kind: 'planB' as const, planB: b }));
+    const lines = [
+      ...planB(0),
+      ...d.stops.flatMap((stop) => [{ d, kind: 'stop' as const, stop }, ...planB(stop.number)]),
+      ...planB(null),
+    ];
+    return lines.map((line, i) => ({ ...line, firstOfDay: i === 0 }));
+  });
+}
+
 function itinerarySheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet {
   const { cell, header, day } = styles(theme);
-  const stops = model.days.flatMap((d) => d.stops.map((stop, i) => ({ d, stop, firstOfDay: i === 0 })));
-  const hasMemories = stops.some(({ stop }) => stop.place.visitedAt || stop.place.rating || stop.place.review);
+  const lines = itineraryLines(model);
+  const placeOf = (line: ItineraryLine) => (line.kind === 'stop' ? line.stop.place : line.planB.place);
+  const hasMemories = lines.some((line) => {
+    const place = placeOf(line);
+    return place.visitedAt || place.rating || place.review;
+  });
 
   const headers = [
-    '일차', '날짜', '순서', '도착', '출발', '머무는 시간', '장소', '분류', '주소',
+    '일차', '날짜', '순서', '구분', '도착', '출발', '머무는 시간', '장소', '분류', '주소',
     '다음 장소까지', '이동 시간', '이동 거리', '교통비', '메모', '네이버 지도', '홈페이지',
     ...(hasMemories ? ['방문', '별점', '후기'] : []),
   ];
-  const widths = [8, 16, 6, 9, 9, 10, 26, 10, 36, 30, 10, 10, 10, 32, 12, 12, ...(hasMemories ? [12, 8, 32] : [])];
+  const widths = [8, 16, 6, 8, 9, 9, 10, 26, 10, 36, 30, 10, 10, 10, 32, 12, 12, ...(hasMemories ? [12, 8, 32] : [])];
 
-  const rows: Row[] = stops.map(({ d, stop, firstOfDay }) => {
+  const rows: Row[] = lines.map((line) => {
+    const { d, firstOfDay } = line;
     // A heavier line where a new day starts
     const edge: Partial<CellObject> = firstOfDay && d !== model.days[0] ? { topBorderStyle: 'medium', topBorderColor: themeDayColor(theme, d.day) } : {};
     const c = (value: CellObject['value'], extra: Partial<CellObject> = {}) => cell(value, { ...edge, ...extra });
-    const leg = stop.next?.leg && !stop.next.leg.estimated ? stop.next.leg : null;
-    const homepage = stop.place.link && /^https?:\/\//i.test(stop.place.link) ? stop.place.link : null;
-    const visited = stop.place.visitedAt ? new Date(stop.place.visitedAt) : null;
+    const place = placeOf(line);
+    const title = line.kind === 'stop' ? line.stop.title : line.planB.title;
+    const homepage = place.link && /^https?:\/\//i.test(place.link) ? place.link : null;
+    const visited = place.visitedAt ? new Date(place.visitedAt) : null;
+    const muted = line.kind === 'planB' ? { textColor: theme.textSecondary } : {};
+
+    let timing: Row;
+    if (line.kind === 'stop') {
+      const { stop } = line;
+      const leg = stop.next?.leg && !stop.next.leg.estimated ? stop.next.leg : null;
+      timing = [
+        c(stop.number, { align: 'center' }),
+        c('확정', { align: 'center' }),
+        c(formatClock(stop.arrival), { align: 'center' }),
+        c(formatClock(stop.departure), { align: 'center' }),
+        c(stop.stay, { format: MINUTES, align: 'right' }),
+        c(stop.title, { fontWeight: 'bold', wrap: true }),
+        c(stop.facilityLabel, { align: 'center', textColor: theme.textSecondary }),
+        c(place.roadAddress || place.address || '', { wrap: true, textColor: theme.textSecondary }),
+        c(stop.next ? describeLeg(stop.next, model.mode) : '', { wrap: true, textColor: stop.next?.estimated ? theme.textTertiary : theme.text }),
+        c(stop.next ? (leg ? Math.round(leg.duration / 60000) : stop.next.minutes) : '', { format: MINUTES, align: 'right' }),
+        c(leg ? leg.distance / 1000 : '', { format: KM, align: 'right' }),
+        c(leg?.fare ?? '', { format: WON, align: 'right' }),
+        c(stop.memo, { wrap: true }),
+      ];
+    } else {
+      const { planB } = line;
+      timing = [
+        c('B', { align: 'center', ...muted }),
+        c('플랜B', { align: 'center', ...muted }),
+        c(''),
+        c(''),
+        c(''),
+        c(planB.title, { wrap: true, ...muted }),
+        c(planB.facilityLabel, { align: 'center', textColor: theme.textSecondary }),
+        c(place.roadAddress || place.address || '', { wrap: true, textColor: theme.textSecondary }),
+        c(''),
+        c(planB.extraMinutes !== null ? detourLabel(planB.extraMinutes) : '', { align: 'right', ...muted }),
+        c(''),
+        c(''),
+        c(planB.memo, { wrap: true }),
+      ];
+    }
+
     return [
       day(d.day, `Day ${d.day}`, edge),
       c(d.date ? d.label.replace(/^Day \d+ · /, '') : '-', { align: 'center' }),
-      c(stop.number, { align: 'center' }),
-      c(formatClock(stop.arrival), { align: 'center' }),
-      c(formatClock(stop.departure), { align: 'center' }),
-      c(stop.stay, { format: MINUTES, align: 'right' }),
-      c(stop.title, { fontWeight: 'bold', wrap: true }),
-      c(stop.facilityLabel, { align: 'center', textColor: theme.textSecondary }),
-      c(stop.place.roadAddress || stop.place.address || '', { wrap: true, textColor: theme.textSecondary }),
-      c(stop.next ? describeLeg(stop.next, model.mode) : '', { wrap: true, textColor: stop.next?.estimated ? theme.textTertiary : theme.text }),
-      c(stop.next ? (leg ? Math.round(leg.duration / 60000) : stop.next.minutes) : '', { format: MINUTES, align: 'right' }),
-      c(leg ? leg.distance / 1000 : '', { format: KM, align: 'right' }),
-      c(leg?.fare ?? '', { format: WON, align: 'right' }),
-      c(stop.place.memo || '', { wrap: true }),
-      { ...hyperlink(naverSearchUrl(stop.title), '지도 보기'), ...edge, textColor: theme.accent, align: 'center', alignVertical: 'center', borderStyle: 'thin', borderColor: theme.border },
+      ...timing,
+      { ...hyperlink(naverSearchUrl(title), '지도 보기'), ...edge, textColor: theme.accent, align: 'center', alignVertical: 'center', borderStyle: 'thin', borderColor: theme.border },
       homepage
         ? { ...hyperlink(homepage, '홈페이지'), ...edge, textColor: theme.accent, align: 'center', alignVertical: 'center', borderStyle: 'thin', borderColor: theme.border }
         : c(''),
       ...(hasMemories ? [
         c(visited ? `${visited.getMonth() + 1}/${visited.getDate()}` : '', { align: 'center' }),
-        c(stop.place.rating ? '★'.repeat(stop.place.rating) : '', { align: 'center', textColor: theme.warning }),
-        c(stop.place.review || '', { wrap: true }),
+        c(place.rating ? '★'.repeat(place.rating) : '', { align: 'center', textColor: theme.warning }),
+        c(place.review || '', { wrap: true }),
       ] : []),
     ];
   });
@@ -189,7 +240,7 @@ function storageSheet(model: CourseExportModel, theme: ExportTheme): XlsxSheet |
     cell(s.place.roadAddress || s.place.address || '', { wrap: true, textColor: theme.textSecondary }),
     cell(s.assignedDays.length > 0 ? s.assignedDays.map((d) => `Day ${d}`).join(', ') : '-', { align: 'center' }),
     cell(s.lovedByAll ? '❤️' : '', { align: 'center' }),
-    cell(s.place.memo || '', { wrap: true }),
+    cell(s.memo, { wrap: true }),
     { ...hyperlink(naverSearchUrl(s.title), '지도 보기'), textColor: theme.accent, align: 'center', alignVertical: 'center', borderStyle: 'thin', borderColor: theme.border },
   ]);
   return {

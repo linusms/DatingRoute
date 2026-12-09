@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 import type { CoursePlace, DateSchedule, DirectionResult, RoomMember, RouteLine, TransitMode } from '@/lib/types';
 import { buildExportModel, exportFileName, type CourseExportModel } from '@/lib/export/model';
 import { readExportTheme } from '@/lib/theme';
-import { katechToWgs84 } from '@/lib/utils';
 import RouteImageCard from '../export/RouteImageCard';
 
 interface ExportSectionProps {
@@ -83,13 +82,9 @@ export default function ExportSection(props: ExportSectionProps) {
       const model = makeModel();
       const maps: Record<number, string> = {};
       for (const day of model.days) {
-        const pins = day.stops.map((s) => {
-          const { lng, lat } = katechToWgs84(s.place.mapx, s.place.mapy);
-          return { lng, lat, label: String(s.number) };
-        });
         try {
           const { renderDayMap } = await import('@/lib/export/routeMap');
-          maps[day.day] = await renderDayMap({ day: day.day, pins, lines: day.lines, width: MAP_WIDTH, height: MAP_HEIGHT, theme });
+          maps[day.day] = await renderDayMap({ day: day.day, pins: day.pins, lines: day.lines, stopPath: day.stopPath, width: MAP_WIDTH, height: MAP_HEIGHT, theme });
         } catch (err) {
           console.warn('[export] map image failed', err);
         }

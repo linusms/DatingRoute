@@ -10,8 +10,10 @@ import {
   type RouteLine,
   type TransitMode,
 } from '../types';
-import { formatDistance, formatDuration, parseCategoryToFacility, stripHtml } from '../utils';
+import { formatDistance, formatDuration, katechToWgs84, parseCategoryToFacility, stripHtml } from '../utils';
 import { computeDayTimeline, dateOfDay, WEEKDAYS_KO } from '../timeline';
+import { dayPins, mainStopNumbers, planBDetours, repeatTags, type RepeatTag } from '../dayPlan';
+import { dayRows, isMainStop, isPlanB, memoOf, whereIs } from '../places';
 
 /*
  * One description of the course shared by both exports (route image and Excel), so they always
@@ -34,6 +36,30 @@ export interface ExportStop {
     estimated: boolean;
     leg: DirectionLeg | null;
   };
+  /** The place's shared memo (memoOf) */
+  memo: string;
+  repeatTag?: RepeatTag;
+}
+
+/** A 플랜B place: shown under the stop it hangs off */
+export interface ExportPlanB {
+  place: CoursePlace;
+  title: string;
+  facilityIcon: string;
+  facilityLabel: string;
+  /** Number of the main stop before it; 0 = before the first stop; null = the day has no main stops */
+  afterNumber: number | null;
+  /** "들르면 +N분" minutes; null without main stops */
+  extraMinutes: number | null;
+  memo: string;
+}
+
+/** A map pin: repeats merged ("1·3"), 플랜B hollow */
+export interface ExportPin {
+  lng: number;
+  lat: number;
+  label: string;
+  planB: boolean;
 }
 
 export interface ExportDay {
@@ -41,7 +67,12 @@ export interface ExportDay {
   date: string | null;
   /** "Day 1 · 11월 28일 (금)" */
   label: string;
+  /** Main stops only (플랜B is in `planB`) */
   stops: ExportStop[];
+  planB: ExportPlanB[];
+  pins: ExportPin[];
+  /** The main stops in order, for the dashed line drawn before a route exists */
+  stopPath: Array<[number, number]>;
   start: number | null;
   end: number | null;
   overEnd: boolean;
@@ -62,6 +93,7 @@ export interface ExportStoragePlace {
   assignedDays: number[];
   /** Everyone in the course reacted with ❤️ */
   lovedByAll: boolean;
+  memo: string;
 }
 
 export interface CourseExportModel {
@@ -118,15 +150,19 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
   const legs = directions?.legs ?? [];
   const legByFrom = new Map(legs.filter((l) => l.fromId).map((l) => [l.fromId as string, l]));
 
-  const byDay = new Map<number, CoursePlace[]>();
-  for (const p of places) {
-    const d = p.day ?? 0;
-    if (d > 0) (byDay.get(d) ?? byDay.set(d, []).get(d)!).push(p);
-  }
+  const dayNumbers = [...new Set(places.map((p) => p.day ?? 0))].filter((d) => d > 0).sort((a, b) => a - b);
+  const lngLat = (p: CoursePlace): [number, number] => {
+    const { lng, lat } = katechToWgs84(p.mapx, p.mapy);
+    return [lng, lat];
+  };
 
-  const days: ExportDay[] = Array.from(byDay.keys()).sort((a, b) => a - b).map((day) => {
-    const list = byDay.get(day)!;
+  const days: ExportDay[] = dayNumbers.map((day) => {
+    const rows = dayRows(places, day);
+    const list = rows.filter(isMainStop);
     const timeline = computeDayTimeline(list, schedule, mode, legs, day);
+    const numbers = mainStopNumbers(rows);
+    const tags = repeatTags(rows);
+    const detours = planBDetours(rows, mode);
     const stops: ExportStop[] = list.map((place, i) => {
       const t = timeline.get(place.id)!;
       const facility = parseCategoryToFacility(place.category);
@@ -143,6 +179,21 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
         next: i < list.length - 1 && t.travelNext !== undefined
           ? { minutes: t.travelNext, estimated: !!t.travelEstimated, leg: legByFrom.get(place.id) ?? null }
           : undefined,
+        memo: memoOf(places, place),
+        repeatTag: tags.get(place.id),
+      };
+    });
+    const planB: ExportPlanB[] = rows.filter(isPlanB).map((place) => {
+      const detour = detours.get(place.id);
+      const facility = parseCategoryToFacility(place.category);
+      return {
+        place,
+        title: stripHtml(place.title),
+        facilityIcon: FACILITY_ICONS[facility],
+        facilityLabel: FACILITY_LABELS[facility],
+        afterNumber: list.length === 0 ? null : detour?.afterId ? numbers.get(detour.afterId) ?? null : 0,
+        extraMinutes: detour?.extraMinutes ?? null,
+        memo: memoOf(places, place),
       };
     });
     const dayLegs = stops.map((s) => s.next?.leg).filter((l): l is DirectionLeg => !!l);
@@ -152,6 +203,12 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
       date: dateOfDay(schedule, day),
       label: exportDayLabel(schedule, day),
       stops,
+      planB,
+      pins: dayPins(rows).map((pin) => {
+        const [lng, lat] = lngLat(pin.place);
+        return { lng, lat, label: pin.label, planB: pin.planB };
+      }),
+      stopPath: list.map(lngLat),
       start: stops[0]?.arrival ?? null,
       end: last?.departure ?? null,
       overEnd: stops.some((s) => timeline.get(s.place.id)?.overEnd),
@@ -177,8 +234,9 @@ export function buildExportModel(input: BuildInput): CourseExportModel {
         place,
         title,
         facilityLabel: FACILITY_LABELS[parseCategoryToFacility(place.category)],
-        assignedDays: Array.from(new Set(places.filter((o) => (o.day ?? 0) > 0 && stripHtml(o.title) === title).map((o) => o.day as number))).sort((a, b) => a - b),
+        assignedDays: whereIs(places, place).days,
         lovedByAll: input.members.length >= 2 && input.members.every((m) => place.reactions?.[m.userId] === '❤️'),
+        memo: memoOf(places, place),
       };
     }),
     memberNames: input.members.map((m) => m.nickname).filter((n): n is string => !!n),

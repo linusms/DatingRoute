@@ -941,7 +941,7 @@ export async function getSharedCourse(shareId: string): Promise<SharedCourse | n
 
   const { data: rows } = await supabase
     .from('course_places')
-    .select('id, title, category, address, road_address, mapx, mapy, link, order_index, day_index, stay_minutes')
+    .select('id, title, category, address, road_address, mapx, mapy, link, order_index, day_index, stay_minutes, is_hold')
     .eq('course_id', course.id)
     .order('order_index', { ascending: true });
 

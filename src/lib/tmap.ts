@@ -43,9 +43,14 @@ function checkPaused(product: 'walking' | 'transit') {
   }
 }
 
+/** Quota or key problems: TMAP will keep refusing for a while, so the caller pauses. */
+export function isQuotaReply(status: number, body: string): boolean {
+  return status === 429 || status === 401 || status === 403 || (status >= 400 && status < 500 && /quota|exceed|한도/i.test(body));
+}
+
 /** Maps a failed HTTP reply to an error; quota and key problems pause the product. */
 function httpError(product: 'walking' | 'transit', status: number, body: string): TmapError {
-  if (status === 429 || status === 401 || status === 403 || (status >= 400 && status < 500 && /quota|exceed|한도/i.test(body))) {
+  if (isQuotaReply(status, body)) {
     pausedUntil[product] = Date.now() + PAUSE_MS;
     return new TmapError('quota', `TMAP ${product === 'transit' ? '대중교통' : '보행자'} API를 쓸 수 없어요 (${status}).`, 429);
   }
