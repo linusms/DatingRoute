@@ -134,3 +134,24 @@ export function infoWindowHtml(o: {
     : '';
   return `<div style="padding:10px 14px;font-family:Pretendard,sans-serif;font-size:13px;background:var(--color-bg-card);color:var(--color-text-primary);border:1px solid var(--color-border);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.25);max-width:260px;"><div style="display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:4px;">${badge}<span>${escapeHtml(o.title)}</span></div>${address}${memo}${actions}</div>`;
 }
+
+/** The distinct categories among `pins`, in PIN_CATEGORIES order (for the legend) */
+export function categoriesIn(pins: { category: PinCategory }[]): PinCategory[] {
+  const names = new Set(pins.map((p) => p.category.name));
+  return PIN_CATEGORIES.filter((c) => names.has(c.name));
+}
+
+/**
+ * The legend's category filter: with nothing picked every pin shows; otherwise only pins in a
+ * picked category. Picks for categories no longer on the map are ignored, so a stale pick
+ * never hides everything.
+ */
+export function filterByCategories<T extends { category: PinCategory }>(pins: T[], picked: ReadonlySet<string>): T[] {
+  const active = activeCategoryPicks(pins, picked);
+  return active.size === 0 ? pins : pins.filter((p) => active.has(p.category.name));
+}
+
+/** The picks that still match a category on the map */
+export function activeCategoryPicks(pins: { category: PinCategory }[], picked: ReadonlySet<string>): Set<string> {
+  return new Set(pins.map((p) => p.category.name).filter((name) => picked.has(name)));
+}

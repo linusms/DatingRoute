@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, infoWindowHtml, pinCategory, pinHtml, storagePinHtml } from './mapPins';
+import { activeCategoryPicks, categoriesIn, escapeHtml, filterByCategories, infoWindowHtml, pinCategory, pinHtml, storagePinHtml } from './mapPins';
 
 describe('mapPins', () => {
   it('escapeHtml escapes markup characters', () => {
@@ -56,5 +56,23 @@ describe('mapPins', () => {
     expect(html).toContain('Day 2에 넣기');
     expect(html).toContain('카페');
     expect(infoWindowHtml({ title: 'A', address: '', memo: '', planB: false })).not.toContain('data-action');
+  });
+
+  it('category filter: nothing picked shows all, picks show only those, stale picks are ignored', () => {
+    const pins = [
+      { id: 'a', category: pinCategory('카페,디저트>카페') },
+      { id: 'b', category: pinCategory('한식>국밥') },
+      { id: 'c', category: pinCategory('카페,디저트>베이커리') },
+    ];
+    expect(filterByCategories(pins, new Set()).map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect(filterByCategories(pins, new Set(['카페'])).map((p) => p.id)).toEqual(['a', 'c']);
+    expect(filterByCategories(pins, new Set(['카페', '숙박'])).map((p) => p.id)).toEqual(['a', 'c']);
+    expect(filterByCategories(pins, new Set(['숙박'])).map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    expect([...activeCategoryPicks(pins, new Set(['카페', '숙박']))]).toEqual(['카페']);
+  });
+
+  it('categoriesIn lists each category once in legend order', () => {
+    const pins = [{ category: pinCategory('카페,디저트>카페') }, { category: pinCategory('한식>국밥') }, { category: pinCategory('카페') }];
+    expect(categoriesIn(pins).map((c) => c.name)).toEqual(['음식점', '카페']);
   });
 });
