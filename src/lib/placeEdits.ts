@@ -104,6 +104,22 @@ export function addPlacesTo(
 }
 
 /**
+ * Puts a 보관함 place at the end of Day N, as a main stop or as 플랜B (picked on the map).
+ * Nothing changes when the place is already on that day (플랜B counts); the stop keeps 보관함's row.
+ */
+export function addStopFromStorage(
+  places: CoursePlace[],
+  entry: CoursePlace,
+  day: number,
+  planB: boolean,
+  addedBy?: string
+): { next: CoursePlace[]; stop: CoursePlace | null } {
+  if (day < 1 || dayRows(places, day).some((p) => samePlace(p, entry))) return { next: places, stop: null };
+  const stop = { ...makeRow(entry, day, addedBy), isHold: planB };
+  return { next: placeAt(places, stop, day, null), stop };
+}
+
+/**
  * "일정에서 빼기": deletes the stop. A stop whose place is not in 보관함 (older courses) becomes
  * the 보관함 row instead, so the place never silently disappears. A memo only the stop had
  * moves to the 보관함 row first.

@@ -357,3 +357,117 @@
 .dp-target-note { font-size: 11px; color: var(--color-text-tertiary); white-space: nowrap; }
 .dp-target-btn { white-space: nowrap; }
 .dp-target-done { font-size: 12px; font-weight: 600; color: var(--color-success); white-space: nowrap; }
+
+/* ─────────── Map: 보관함 overlay toggle and legend ─────────── */
+.dp-map-overlay {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 70px);
+  pointer-events: none;
+}
+.dp-map-overlay > * { pointer-events: auto; }
+
+.dp-map-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+.dp-map-toggle:disabled { cursor: default; opacity: 0.85; }
+.dp-map-toggle-switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--color-text-tertiary);
+  transition: background 0.15s;
+}
+.dp-map-toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.dp-map-toggle.on { border-color: var(--color-accent-primary); }
+.dp-map-toggle.on .dp-map-toggle-switch { background: var(--color-accent-primary); }
+.dp-map-toggle.on .dp-map-toggle-switch::after { transform: translateX(12px); }
+
+.dp-map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-bg-card) 92%, transparent);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.dp-map-legend-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.dp-map-legend-day,
+.dp-map-legend-planb {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 800;
+}
+.dp-map-legend-day { border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.dp-map-legend-planb {
+  margin-left: 4px;
+  background: #fff;
+  border: 1.5px dashed var(--color-text-secondary);
+  color: var(--color-text-secondary);
+}
+.dp-map-legend-label { font-weight: 700; color: var(--color-text-secondary); }
+.dp-map-legend-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border: 1.5px solid;
+  border-radius: 999px;
+  background: #fff;
+  color: #333;
+  line-height: 1.4;
+}
+.dp-map-legend-hint { color: var(--color-text-secondary); }
+
+@media (max-width: 768px) {
+  .dp-map-overlay { top: 6px; left: 6px; }
+  .dp-map-toggle { padding: 5px 10px 5px 6px; font-size: 11px; }
+  /* Phones keep the legend to icons so the small map stays visible */
+  .dp-map-legend-name,
+  .dp-map-legend-hint { display: none; }
+}
