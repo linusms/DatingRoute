@@ -11,13 +11,15 @@ import DashboardScreen from '@/components/DashboardScreen';
 import AuthScreen from '@/components/AuthScreen';
 import MembersPanel from '@/components/course/MembersPanel';
 import AddTargetBar from '@/components/AddTargetBar';
-import { TRANSIT_MODES, type LngLatPath, type Place, type TransitMode } from '@/lib/types';
+import { TRANSIT_MODES, type CoursePlace, type LngLatPath, type Place, type TransitMode } from '@/lib/types';
 import { useCourseSession } from '@/hooks/useCourseSession';
 import { useResizable } from '@/hooks/useResizable';
 import { useDirections } from '@/hooks/useDirections';
 import { useConnections } from '@/hooks/useConnections';
 import { isMainStop, mainStopsByDay } from '@/lib/places';
 import { scheduleDayCount } from '@/lib/schedule';
+import { addStopFromStorage } from '@/lib/placeEdits';
+import { stripHtml } from '@/lib/utils';
 import { dayLabel } from '@/lib/timeline';
 
 const TRANSIT_MODE_KEY = 'datingroute:transitMode';
@@ -141,6 +143,21 @@ export default function HomePage() {
   const handleAddPlace = useCallback((place: Place) => {
     addPlaces([place], { day: addTargetDay });
   }, [addPlaces, addTargetDay]);
+
+  const { editPlaces } = session;
+  /** A 보관함 pin tapped over Day N: the place goes to the end of that day, as a main stop or 플랜B */
+  const handleAddFromStorage = useCallback((entry: CoursePlace, day: number, planB: boolean) => {
+    let added = false;
+    editPlaces((list, addedBy) => {
+      const { next, stop } = addStopFromStorage(list, entry, day, planB, addedBy);
+      added = !!stop;
+      return next;
+    });
+    const title = stripHtml(entry.title);
+    if (!added) showToastMsg(`이미 Day ${day}에 있어요`);
+    else if (planB) showToastMsg(`"${title}" Day ${day} 플랜B로 넣었어요`);
+    else showToastMsg(`"${title}" Day ${day}에 넣었어요${isRouteCreated ? '. ‘경로 생성’을 다시 눌러주세요' : ''}`);
+  }, [editPlaces, showToastMsg, isRouteCreated]);
 
   const copyText = useCallback(async (text: string, message: string) => {
     try {
@@ -330,6 +347,7 @@ export default function HomePage() {
           activeDayTab={activeDayTab}
           focus={mapFocus}
           showStoragePins={showStoragePins}
+          onAddFromStorage={handleAddFromStorage}
           searchRadiusCircle={activeTab === 'ai' ? aiRadiusCircle : null}
         />
 

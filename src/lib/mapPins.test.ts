@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, infoWindowHtml, pinHtml } from './mapPins';
+import { escapeHtml, infoWindowHtml, pinCategory, pinHtml, storagePinHtml } from './mapPins';
 
 describe('mapPins', () => {
   it('escapeHtml escapes markup characters', () => {
@@ -20,11 +20,41 @@ describe('mapPins', () => {
   });
 
   it('pins: merged label is a wider pill, Plan B is hollow and smaller, memo adds a dot', () => {
-    expect(pinHtml({ label: '1·4', color: '#D96C5C', textColor: '#fff', planB: false, memo: false }).width).toBeGreaterThan(32);
-    expect(pinHtml({ label: '12', color: '#D96C5C', textColor: '#fff', planB: false, memo: false }).width).toBe(32);
+    expect(pinHtml({ label: '1·4', color: '#D96C5C', textColor: '#fff', planB: false, memo: false }).width).toBeGreaterThan(34);
+    expect(pinHtml({ label: '12', color: '#D96C5C', textColor: '#fff', planB: false, memo: false }).width).toBe(34);
     const b = pinHtml({ label: 'B', color: '#D96C5C', textColor: '#fff', planB: true, memo: true });
     expect(b.width).toBe(26);
     expect(b.html).toContain('dashed');
     expect(b.html).toContain('dp-pin-memo');
+  });
+
+  it('pinCategory follows Naver major categories, falling back on the facility type', () => {
+    expect(pinCategory('카페,디저트>북카페').name).toBe('카페');
+    expect(pinCategory('음식점>술집>요리주점').name).toBe('술집');
+    expect(pinCategory('한식>생선회').name).toBe('음식점');
+    expect(pinCategory('스포츠,오락>볼링장').name).toBe('스포츠·오락');
+    expect(pinCategory('여행,명소>공원').name).toBe('여행·명소');
+    expect(pinCategory('찜질방').name).toBe('스포츠·오락');
+    expect(pinCategory('').name).toBe('기타');
+    expect(pinCategory('생활,편의>세탁소').name).toBe('기타');
+  });
+
+  it('storage pins are smaller and faded over a day, full size on 보관함', () => {
+    const cat = pinCategory('카페');
+    const muted = storagePinHtml({ category: cat, muted: true });
+    const full = storagePinHtml({ category: cat, muted: false });
+    expect(muted.width).toBeLessThan(full.width);
+    expect(muted.html).toContain('opacity:0.72');
+    expect(full.html).toContain(cat.icon);
+    expect(storagePinHtml({ category: cat, muted: true, highlight: true }).html).toContain('opacity:1');
+  });
+
+  it('info window over a day offers main and 플랜B buttons with the category chip', () => {
+    const html = infoWindowHtml({ title: 'A', address: '', memo: '', planB: false, category: pinCategory('카페'), addToDay: 2 });
+    expect(html).toContain('data-action="main"');
+    expect(html).toContain('data-action="planb"');
+    expect(html).toContain('Day 2에 넣기');
+    expect(html).toContain('카페');
+    expect(infoWindowHtml({ title: 'A', address: '', memo: '', planB: false })).not.toContain('data-action');
   });
 });

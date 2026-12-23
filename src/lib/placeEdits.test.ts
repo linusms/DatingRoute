@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { at, row } from '@/test/fixtures';
 import {
   addPlacesTo,
+  addStopFromStorage,
   canStep,
   daysToShow,
   insertCopyAt,
@@ -48,6 +49,26 @@ describe('adding', () => {
     const list = [row('s', '스타벅스', 0, at(127, 37.5))];
     expect(addPlacesTo(list, [row('n', '스타벅스', 0, at(127, 37.5))], { day: 0 }).skipped).toBe(1);
     expect(addPlacesTo(list, [row('n', '스타벅스', 0, at(127, 37.5027))], { day: 0 }).added).toHaveLength(1);
+  });
+});
+
+describe('adding from the map', () => {
+  it('addStopFromStorage appends a main stop or 플랜B and keeps the storage row', () => {
+    const list = [row('s', 'A'), row('d', 'B', 1)];
+    const main = addStopFromStorage(list, list[0], 1, false, '민');
+    expect(main.next.filter((p) => p.day === 1).map((p) => [p.title, !!p.isHold])).toEqual([['B', false], ['A', false]]);
+    expect(main.next.some((p) => p.id === 's')).toBe(true);
+    const planB = addStopFromStorage(list, list[0], 1, true);
+    expect(planB.stop?.isHold).toBe(true);
+    expect(planB.stop?.day).toBe(1);
+  });
+
+  it('addStopFromStorage changes nothing when the day already has the place', () => {
+    const list = [row('s', 'A'), row('h', 'A', 2, { isHold: true })];
+    const out = addStopFromStorage(list, list[0], 2, false);
+    expect(out.next).toBe(list);
+    expect(out.stop).toBeNull();
+    expect(addStopFromStorage(list, list[0], 0, false).stop).toBeNull();
   });
 });
 
