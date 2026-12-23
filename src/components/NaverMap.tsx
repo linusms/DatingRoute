@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useEffect, useRef, useCallback, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import Script from 'next/script';
 import type { CoursePlace, LngLatPath, Place, RouteLine } from '@/lib/types';
 import { katechToWgs84, readableTextOn, stripHtml } from '@/lib/utils';
 import { readToken, resolveDayColor, toHex } from '@/lib/theme';
 import { dayRows, mainStopsByDay, memoOf, samePlace } from '@/lib/places';
 import { dayPins } from '@/lib/dayPlan';
-import { infoWindowHtml, pinCategory, pinHtml, storagePinHtml, type PinCategory } from '@/lib/mapPins';
+import { activeCategoryPicks, categoriesIn, filterByCategories, infoWindowHtml, pinCategory, pinHtml, storagePinHtml } from '@/lib/mapPins';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -28,6 +28,25 @@ interface NaverMapProps {
   focus?: { path: LngLatPath; key: number } | null;
   /** A 보관함 pin tapped over Day N: put the place on that day, as a main stop or 플랜B */
   onAddFromStorage?: (entry: CoursePlace, day: number, planB: boolean) => void;
+}
+
+const LEGEND_OPEN_KEY = 'dp-map-legend-open';
+
+const PHONE_QUERY = '(max-width: 768px)';
+
+/** Whether the legend starts open: the last choice on this device, else open on wide screens only */
+function legendOpenByDefault(): boolean {
+  try {
+    const saved = localStorage.getItem(LEGEND_OPEN_KEY);
+    if (saved === '1' || saved === '0') return saved === '1';
+  } catch { /* storage unavailable */ }
+  return !window.matchMedia(PHONE_QUERY).matches;
+}
+
+function subscribePhoneQuery(onChange: () => void): () => void {
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
 }
 
 /** A course pin and how to redraw it highlighted */
@@ -67,8 +86,14 @@ export default function NaverMap({
   const storageMuted = activeDayTab !== 0;
   const storageCount = useMemo(() => coursePlaces.filter((p) => (p.day ?? 0) === 0).length, [coursePlaces]);
 
+  /** Legend chips picked to show only those categories (none picked = all) */
+  const [pickedCategories, setPickedCategories] = useState<ReadonlySet<string>>(() => new Set());
+  /** The legend folds into a small button so it doesn't cover the map */
+  const defaultLegendOpen = useSyncExternalStore(subscribePhoneQuery, legendOpenByDefault, () => true);
+  const [legendChoice, setLegendChoice] = useState<boolean | null>(null);
+  const legendOpen = legendChoice ?? defaultLegendOpen;
   /** The 보관함 places to pin: over a day, those already on that day are left to the day's own pins */
-  const storagePins = useMemo(() => {
+  const allStoragePins = useMemo(() => {
     if (!storageVisible) return [];
     const onDay = activeDay ? dayRows(coursePlaces, activeDay) : [];
     return coursePlaces
@@ -76,12 +101,26 @@ export default function NaverMap({
       .map((place) => ({ place, category: pinCategory(place.category) }));
   }, [coursePlaces, storageVisible, activeDay]);
 
-  /** Categories shown on the map, in PIN_CATEGORIES order, for the legend */
-  const legendCategories = useMemo(() => {
-    const seen = new Map<string, PinCategory>();
-    for (const { category } of storagePins) seen.set(category.name, category);
-    return [...seen.values()];
-  }, [storagePins]);
+  /** Every category among the 보관함 pins, for the legend (picked or not) */
+  const legendCategories = useMemo(() => categoriesIn(allStoragePins), [allStoragePins]);
+  const activePicks = useMemo(() => activeCategoryPicks(allStoragePins, pickedCategories), [allStoragePins, pickedCategories]);
+  /** The 보관함 pins drawn: only the picked categories, if any are picked */
+  const storagePins = useMemo(() => filterByCategories(allStoragePins, activePicks), [allStoragePins, activePicks]);
+
+  const toggleLegend = () => {
+    const open = !legendOpen;
+    setLegendChoice(open);
+    try { localStorage.setItem(LEGEND_OPEN_KEY, open ? '1' : '0'); } catch { /* storage unavailable */ }
+  };
+  const toggleCategory = (name: string) => {
+    setPickedCategories((prev) => {
+      // Start from the picks still on the map, so a stale pick can't linger unseen
+      const next = activeCategoryPicks(allStoragePins, prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
 
   const clientId = process.env.NEXT_PUBLIC_NCP_CLIENT_ID;
 
@@ -393,26 +432,66 @@ export default function NaverMap({
             </button>
           )}
           {storageVisible && legendCategories.length > 0 && (
-            <div className="dp-map-legend">
-              {storageMuted && activeDay !== null && (
-                <div className="dp-map-legend-row">
-                  <span className="dp-map-legend-day" style={{ background: resolveDayColor(activeDay), color: readableTextOn(resolveDayColor(activeDay)) }}>1</span>
-                  <span>Day {activeDay} 일정</span>
-                  <span className="dp-map-legend-planb">B</span>
-                  <span>플랜B</span>
-                </div>
-              )}
-              <div className="dp-map-legend-row">
-                {storageMuted && <span className="dp-map-legend-label">보관함</span>}
-                {legendCategories.map((c) => (
-                  <span key={c.name} className="dp-map-legend-cat" style={{ borderColor: c.color }} title={c.name}>
-                    <span aria-hidden="true">{c.icon}</span>
-                    <span className="dp-map-legend-name">{c.name}</span>
+            <div className={`dp-map-legend ${legendOpen ? 'open' : ''}`}>
+              <button
+                type="button"
+                className="dp-map-legend-head"
+                aria-expanded={legendOpen}
+                onClick={toggleLegend}
+                title={legendOpen ? '범례 접기' : '범례 펼치기'}
+              >
+                <span>{storageMuted ? '보관함 분류' : '분류'}</span>
+                {activePicks.size > 0 && (
+                  <span className="dp-map-legend-count">
+                    {legendCategories.filter((c) => activePicks.has(c.name)).map((c) => c.icon).join('')}
                   </span>
-                ))}
-              </div>
-              {activeDay !== null && onAddFromStorage && (
-                <div className="dp-map-legend-hint">보관함 핀을 누르면 플랜B로 넣을 수 있어요</div>
+                )}
+                <span className="dp-map-legend-chevron" aria-hidden="true">{legendOpen ? '▴' : '▾'}</span>
+              </button>
+              {legendOpen && (
+                <>
+                  {storageMuted && activeDay !== null && (
+                    <div className="dp-map-legend-row dp-map-legend-key">
+                      <span className="dp-map-legend-day" style={{ background: resolveDayColor(activeDay), color: readableTextOn(resolveDayColor(activeDay)) }}>1</span>
+                      <span>Day {activeDay} 일정</span>
+                      <span className="dp-map-legend-planb">B</span>
+                      <span>플랜B</span>
+                    </div>
+                  )}
+                  <div className="dp-map-legend-row dp-map-legend-cats" role="group" aria-label="분류별로 보기">
+                    <button
+                      type="button"
+                      className={`dp-map-legend-cat all ${activePicks.size === 0 ? 'on' : ''}`}
+                      aria-pressed={activePicks.size === 0}
+                      onClick={() => setPickedCategories(new Set())}
+                    >
+                      전체
+                    </button>
+                    {legendCategories.map((c) => {
+                      const on = activePicks.has(c.name);
+                      const dim = activePicks.size > 0 && !on;
+                      const count = allStoragePins.filter((p) => p.category.name === c.name).length;
+                      return (
+                        <button
+                          type="button"
+                          key={c.name}
+                          className={`dp-map-legend-cat ${on ? 'on' : ''} ${dim ? 'dim' : ''}`}
+                          style={{ borderColor: c.color, ...(on ? { background: c.color, color: readableTextOn(c.color) } : {}) }}
+                          aria-pressed={on}
+                          title={on ? `${c.name} 필터 끄기` : `${c.name}만 보기`}
+                          onClick={() => toggleCategory(c.name)}
+                        >
+                          <span aria-hidden="true">{c.icon}</span>
+                          <span className="dp-map-legend-name">{c.name}</span>
+                          <span className="dp-map-legend-num">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activeDay !== null && onAddFromStorage && (
+                    <div className="dp-map-legend-hint">보관함 핀을 누르면 플랜B로 넣을 수 있어요</div>
+                  )}
+                </>
               )}
             </div>
           )}
